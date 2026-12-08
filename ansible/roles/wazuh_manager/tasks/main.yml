@@ -1,0 +1,111 @@
+# --- swap (8 GB RAM to minimum, swap chroni indexer przed OOM killerem) ---
+- name: Plik swap
+  ansible.builtin.command: fallocate -l {{ wazuh_swap_size }} /swapfile
+  args:
+    creates: /swapfile
+  register: swapfile
+
+- name: Uprawnienia pliku swap
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+
+- name: Sformatuj i włącz swap
+  ansible.builtin.shell: mkswap /swapfile && swapon /swapfile
+  when: swapfile.changed
+  changed_when: true
+
+- name: Swap po restarcie systemu
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: /swapfile none swap sw 0 0
+
+# --- instalacja (tylko gdy Wazuha jeszcze nie ma) ---
+- name: Skrypt instalacyjny Wazuha
+  ansible.builtin.get_url:
+    url: "https://packages.wazuh.com/{{ wazuh_install_version }}/wazuh-install.sh"
+    dest: /root/wazuh-install.sh
+    mode: "0700"
+
+- name: Instalacja all-in-one (indexer, manager, dashboard)
+  ansible.builtin.command: bash /root/wazuh-install.sh -a
+  args:
+    chdir: /root
+    creates: /var/ossec/bin/wazuh-control
+  async: 3600
+  poll: 30
+
+# --- rejestracja agentów ---
+- name: Czy w ossec.conf jest blok <force>
+  ansible.builtin.command: grep -c "<force>" /var/ossec/etc/ossec.conf
+  register: force_count
+  changed_when: false
+  failed_when: force_count.rc > 1
+
+- name: Ustawienia <force> (popraw istniejący blok)
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    regexp: '<force>[\s\S]*?</force>'
+    replace: "{{ wazuh_force_block }}"
+  when: force_count.stdout | int > 0
+  notify: Restart wazuh-manager
+
+- name: Ustawienia <force> (dopisz w sekcji <auth>)
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    regexp: '^( *)</auth>'
+    replace: '    {{ wazuh_force_block }}\n\g<1></auth>'
+  when: force_count.stdout | int == 0
+  notify: Restart wazuh-manager
+
+- name: Hasło rejestracji agentów
+  ansible.builtin.copy:
+    content: "{{ wazuh_registration_password }}"
+    dest: /var/ossec/etc/authd.pass
+    owner: root
+    group: wazuh
+    mode: "0640"
+  no_log: true
+  when: wazuh_registration_password | length > 0
+  notify: Restart wazuh-manager
+
+- name: Wymagaj hasła przy rejestracji
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    regexp: "<use_password>no</use_password>"
+    replace: "<use_password>yes</use_password>"
+  when: wazuh_registration_password | length > 0
+  notify: Restart wazuh-manager
+
+# --- grupy agentów i ich wspólna konfiguracja ---
+- name: Grupy agentów
+  ansible.builtin.command: /var/ossec/bin/agent_groups -a -g {{ item }} -q
+  args:
+    creates: /var/ossec/etc/shared/{{ item }}
+  loop: "{{ wazuh_agent_groups }}"
+
+- name: Konfiguracja grup (agent.conf), sprawdzana przed wgraniem
+  ansible.builtin.copy:
+    src: "{{ wazuh_config_dir }}/shared/{{ item }}/agent.conf"
+    dest: /var/ossec/etc/shared/{{ item }}/agent.conf
+    owner: wazuh
+    group: wazuh
+    mode: "0660"
+    validate: /var/ossec/bin/verify-agent-conf -f %s
+  loop: "{{ wazuh_agent_groups }}"
+
+# --- własne reguły ---
+- name: Własne reguły
+  ansible.builtin.copy:
+    src: "{{ wazuh_config_dir }}/rules/local_rules.xml"
+    dest: /var/ossec/etc/rules/local_rules.xml
+    owner: wazuh
+    group: wazuh
+    mode: "0660"
+  notify: Restart wazuh-manager
+
+- name: Wazuh manager działa
+  ansible.builtin.systemd_service:
+    name: wazuh-manager
+    state: started
+    enabled: true

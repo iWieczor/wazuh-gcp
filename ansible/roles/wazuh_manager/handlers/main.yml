@@ -1,0 +1,12 @@
+# Handlery wykonują się w tej kolejności: najpierw test, potem restart.
+# Błąd w regułach lub ossec.conf zatrzyma playbook, zanim manager się wyłączy.
+- name: Sprawdź konfigurację managera
+  ansible.builtin.command: /var/ossec/bin/wazuh-analysisd -t
+  changed_when: false
+  listen: Restart wazuh-manager
+
+- name: Uruchom ponownie wazuh-manager
+  ansible.builtin.systemd_service:
+    name: wazuh-manager
+    state: restarted
+  listen: Restart wazuh-manager

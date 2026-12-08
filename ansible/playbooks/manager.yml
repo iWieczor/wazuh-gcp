@@ -1,0 +1,10 @@
+- name: Serwer Wazuha
+  hosts: wazuh_managers
+  become: true
+  gather_facts: false
+  pre_tasks:
+    - name: Czekaj na SSH (przez IAP)
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+  roles:
+    - wazuh_manager

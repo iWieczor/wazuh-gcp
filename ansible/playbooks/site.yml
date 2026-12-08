@@ -1,0 +1,5 @@
+- name: Import playbook infrastructure
+  ansible.builtin.import_playbook: infra.yml
+
+- name: Import playbook manager
+  ansible.builtin.import_playbook: manager.yml

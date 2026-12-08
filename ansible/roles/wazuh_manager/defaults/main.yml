@@ -1,0 +1,16 @@
+wazuh_install_version: "4.14"
+wazuh_swap_size: 4G
+wazuh_agent_groups: []
+wazuh_registration_password: ""
+
+# Katalog z konfiguracją Wazuha w tym repo (reguły, agent.conf)
+wazuh_config_dir: "{{ playbook_dir }}/../../wazuh"
+
+# Agent o tej samej nazwie (np. po odbudowie klastra) zastępuje stary wpis
+wazuh_force_block: |-
+  <force>
+        <enabled>yes</enabled>
+        <disconnected_time enabled="no">0</disconnected_time>
+        <after_registration_time>0</after_registration_time>
+        <key_mismatch>yes</key_mismatch>
+      </force>
