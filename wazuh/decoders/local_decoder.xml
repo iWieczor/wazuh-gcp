@@ -14,3 +14,28 @@
 <prematch offset="after_parent">^{"</prematch>
 <plugin_decoder offset="after_parent">JSON_Decoder</plugin_decoder>
 </decoder>
+
+        <!-- Logi k3s z journald. Agent zamienia wpisy journald na format syslog:   -->
+        <!-- "Dec 08 10:15:42 k3s-master k3s[1234]: <treść>", program_name = k3s.  -->
+        <!-- k3s miesza dwa formaty treści: klog i logrus.                         -->
+<decoder name="k3s">
+<program_name>^k3s$</program_name>
+</decoder>
+
+        <!-- klog (kubelet, apiserver, kontrolery):                                -->
+        <!-- "E1208 10:15:42.123456    1234 plik.go:123] komunikat"                -->
+        <!-- Pierwsza litera = poziom: I info, W warning, E error, F fatal.         -->
+<decoder name="k3s-klog">
+<parent>k3s</parent>
+<prematch type="pcre2">^[IWEF]\d{4} </prematch>
+<regex type="pcre2">^([IWEF])\d{4} \S+\s+\d+ ([^\]]+)\] (.*)$</regex>
+<order>log_level, klog_source, message</order>
+</decoder>
+
+        <!-- logrus (sam k3s): 'time="..." level=error msg="..."' -->
+<decoder name="k3s-logrus">
+<parent>k3s</parent>
+<prematch>^time="</prematch>
+<regex type="pcre2">^time="[^"]*" level=(\w+) msg="(.*)"</regex>
+<order>log_level, message</order>
+</decoder>

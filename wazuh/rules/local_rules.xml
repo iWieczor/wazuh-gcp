@@ -76,3 +76,64 @@
 </rule>
 
 </group>
+
+        <!-- Logi k3s z journald, dekoder: k3s (k3s-klog / k3s-logrus).            -->
+        <!-- Zwykłe błędy klog (E) to głównie szum, zostają przy regule 1002.      -->
+<group name="local,inkwell,k3s,">
+
+<rule id="100130" level="12">
+    <decoded_as>k3s</decoded_as>
+    <field name="log_level">^F$|^fatal$|^panic$</field>
+    <description>Inkwell: k3s zakończył działanie błędem krytycznym: $(message)</description>
+</rule>
+
+<rule id="100131" level="8" ignore="600">
+    <decoded_as>k3s</decoded_as>
+    <match>CrashLoopBackOff</match>
+    <field name="message">pod="inkwell/</field>
+    <description>Inkwell: pod w pętli restartów (CrashLoopBackOff)</description>
+</rule>
+
+<rule id="100132" level="8" ignore="600">
+    <decoded_as>k3s</decoded_as>
+    <match>ImagePullBackOff|ErrImagePull</match>
+    <field name="message">pod="inkwell/</field>
+    <description>Inkwell: nie można pobrać obrazu kontenera</description>
+</rule>
+
+<rule id="100133" level="10">
+    <decoded_as>k3s</decoded_as>
+    <match>Eviction manager: attempting to reclaim</match>
+    <description>Inkwell: kubelet usuwa pody z powodu braku zasobów: $(message)</description>
+</rule>
+
+<rule id="100134" level="6">
+    <decoded_as>k3s</decoded_as>
+    <match>Unable to authenticate the request</match>
+    <description>Inkwell: odrzucone żądanie do API k3s (nieprawidłowe dane uwierzytelniające)</description>
+    <mitre>
+        <id>T1110</id>
+    </mitre>
+</rule>
+
+<rule id="100135" level="10" frequency="10" timeframe="120">
+    <if_matched_sid>100134</if_matched_sid>
+    <description>Inkwell: seria odrzuconych żądań do API k3s, możliwe zgadywanie tokenów</description>
+    <mitre>
+        <id>T1110</id>
+    </mitre>
+</rule>
+
+<rule id="100136" level="10">
+    <decoded_as>k3s</decoded_as>
+    <match>Node password rejected</match>
+    <description>Inkwell: węzeł odrzucony przez k3s (zła nazwa lub hasło węzła)</description>
+</rule>
+
+<rule id="100137" level="5">
+    <decoded_as>k3s</decoded_as>
+    <field name="log_level">^error$</field>
+    <description>Inkwell: błąd k3s: $(message)</description>
+</rule>
+
+</group>
