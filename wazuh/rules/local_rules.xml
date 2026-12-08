@@ -34,3 +34,45 @@
     </rule>
 
 </group>
+
+        <!-- Logi Django (JSON) z kontenerów inkwell, dekoder: inkwell-cri.     -->
+        <!-- Reguły główne mają poziom > 2, bo inaczej wyprzedzi je wbudowana    -->
+        <!-- reguła 1002 (poziom 2, reaguje na słowo "error").                   -->
+<group name="local,inkwell,django,">
+
+<rule id="100110" level="5">
+    <decoded_as>inkwell-cri</decoded_as>
+    <field name="levelname">^ERROR$</field>
+    <description>Inkwell: błąd aplikacji Django ($(name)): $(message)</description>
+</rule>
+
+<rule id="100111" level="10">
+    <decoded_as>inkwell-cri</decoded_as>
+    <field name="levelname">^CRITICAL$</field>
+    <description>Inkwell: błąd krytyczny Django ($(name)): $(message)</description>
+</rule>
+
+<rule id="100112" level="6">
+    <if_sid>100110</if_sid>
+    <field name="name">^django.security.</field>
+    <description>Inkwell: Django odrzuciło podejrzane żądanie ($(name))</description>
+    <mitre>
+        <id>T1595</id>
+    </mitre>
+</rule>
+
+<rule id="100113" level="10" frequency="10" timeframe="600">
+    <if_matched_sid>100112</if_matched_sid>
+    <description>Inkwell: seria odrzuconych żądań w 10 min, prawdopodobne skanowanie</description>
+    <mitre>
+        <id>T1595</id>
+    </mitre>
+</rule>
+
+<rule id="100114" level="10">
+    <if_sid>100110</if_sid>
+    <field name="message">^Readiness database check failed</field>
+    <description>Inkwell: aplikacja straciła połączenie z bazą danych</description>
+</rule>
+
+</group>

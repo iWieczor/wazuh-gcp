@@ -1,0 +1,16 @@
+<!-- Własne dekodery dla projektu Inkwell. -->
+
+<!-- Logi kontenerów z containerd (k3s).                                   -->
+<!-- Oryginał: "<czas RFC3339 z 9 cyframi i Z> stdout F <treść>".          -->
+<!-- Pre-dekoder Wazuha ucina 32 znaki (zakłada format "...000000+00:00"),  -->
+<!-- więc do dekoderów trafia "F <treść>". Linie gunicorna rozpoznaje       -->
+<!-- wbudowany web-accesslog; tu obsługujemy tylko JSON z Django.          -->
+<decoder name="inkwell-cri">
+    <prematch>^F </prematch>
+</decoder>
+
+<decoder name="inkwell-cri-json">
+<parent>inkwell-cri</parent>
+<prematch offset="after_parent">^{"</prematch>
+<plugin_decoder offset="after_parent">JSON_Decoder</plugin_decoder>
+</decoder>
