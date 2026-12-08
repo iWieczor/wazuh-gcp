@@ -1,0 +1,17 @@
+- name: Infrastruktura GCP dla Wazuha
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  module_defaults:
+    group/google.cloud.gcp:
+      project: "{{ gcp_project }}"
+      auth_kind: accesstoken
+      access_token: "{{ gcp_token.stdout }}"
+  pre_tasks:
+    - name: Token dostępu z gcloud
+      ansible.builtin.command: gcloud auth print-access-token
+      register: gcp_token
+      changed_when: false
+      no_log: true
+  roles:
+    - wazuh_infra

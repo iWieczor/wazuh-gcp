@@ -1,0 +1,87 @@
+- name: Sieć VPC
+  google.cloud.gcp_compute_network:
+    name: "{{ wazuh_network_name }}"
+    auto_create_subnetworks: false
+    state: present
+
+- name: Podsieć
+  google.cloud.gcp_compute_subnetwork:
+    name: "{{ wazuh_subnet_name }}"
+    region: "{{ gcp_region }}"
+    ip_cidr_range: "{{ wazuh_subnet_cidr }}"
+    network:
+      selfLink: "{{ wazuh_network_selflink }}"
+    state: present
+
+- name: Firewall - agenty z klastra Inkwell
+  google.cloud.gcp_compute_firewall:
+    name: wazuh-allow-agents
+    network:
+      selfLink: "{{ wazuh_network_selflink }}"
+    direction: INGRESS
+    allowed:
+      - ip_protocol: tcp
+        ports: ["1514", "1515"]
+    source_ranges: ["{{ wazuh_agents_cidr }}"]
+    target_tags: [wazuh]
+    state: present
+
+- name: Firewall - SSH i panel tylko przez IAP
+  google.cloud.gcp_compute_firewall:
+    name: wazuh-allow-iap
+    network:
+      selfLink: "{{ wazuh_network_selflink }}"
+    direction: INGRESS
+    allowed:
+      - ip_protocol: tcp
+        ports: ["22", "443"]
+    source_ranges: ["{{ iap_cidr }}"]
+    target_tags: [wazuh]
+    state: present
+
+# Maszyna i peering: gcloud tworzy je tylko, gdy ich brakuje (istniejących nie zmienia).
+- name: Czy maszyna Wazuha istnieje
+  ansible.builtin.command: >-
+    gcloud compute instances list
+    --project={{ gcp_project }}
+    --filter=name={{ wazuh_vm_name }}
+    --format=value(name)
+  register: wazuh_vm
+  changed_when: false
+
+- name: Maszyna Wazuha
+  ansible.builtin.command: >-
+    gcloud compute instances create {{ wazuh_vm_name }}
+    --project={{ gcp_project }}
+    --zone={{ gcp_zone }}
+    --machine-type={{ wazuh_machine_type }}
+    --subnet={{ wazuh_subnet_name }}
+    --private-network-ip={{ wazuh_vm_ip }}
+    --image-family=ubuntu-2404-lts-amd64
+    --image-project=ubuntu-os-cloud
+    --boot-disk-size={{ wazuh_disk_size_gb }}GB
+    --boot-disk-type=pd-balanced
+    --tags=wazuh
+  when: wazuh_vm.stdout | length == 0
+  changed_when: true
+
+- name: Istniejące peeringi sieci
+  ansible.builtin.command: >-
+    gcloud compute networks describe {{ wazuh_network_name }}
+    --project={{ gcp_project }}
+    --format=value(peerings[].name)
+  register: existing_peerings
+  changed_when: false
+
+- name: VPC peering do sieci klastra
+  ansible.builtin.command: >-
+    gcloud compute networks peerings create {{ item.name }}
+    --project={{ gcp_project }}
+    --network={{ wazuh_network_name }}
+    --peer-project={{ item.peer_project }}
+    --peer-network={{ item.peer_network }}
+  loop: "{{ wazuh_peerings }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name not in existing_peerings.stdout.split(';')
+  changed_when: true

@@ -1,0 +1,3 @@
+gcp_api: "https://www.googleapis.com/compute/v1/projects/{{ gcp_project }}"
+wazuh_network_selflink: "{{ gcp_api }}/global/networks/{{ wazuh_network_name }}"
+wazuh_peerings: []
