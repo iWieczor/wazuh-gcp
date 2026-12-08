@@ -99,6 +99,16 @@
     validate: /var/ossec/bin/verify-agent-conf -f %s
   loop: "{{ wazuh_agent_groups }}"
 
+# --- własne dekodery (przed regułami: reguły odwołują się do dekoderów) ---
+- name: Własne dekodery
+  ansible.builtin.copy:
+    src: "{{ wazuh_config_dir }}/decoders/local_decoder.xml"
+    dest: /var/ossec/etc/decoders/local_decoder.xml
+    owner: wazuh
+    group: wazuh
+    mode: "0660"
+  notify: Restart wazuh-manager
+
 # --- własne reguły ---
 - name: Własne reguły
   ansible.builtin.copy:
