@@ -1,0 +1,27 @@
+# Projekt
+gcp_project: wazuh-lab-516914
+gcp_region: europe-central2
+gcp_zone: europe-central2-a
+
+# Sieć
+wazuh_network_name: wazuh-vpc
+wazuh_subnet_name: wazuh-subnet
+wazuh_subnet_cidr: 10.20.0.0/24
+wazuh_agents_cidr: 10.10.0.0/24   # podsieć klastra Inkwell (agenty)
+iap_cidr: 35.235.240.0/20         # stały zakres tunelu IAP Google
+
+wazuh_peerings:
+  - name: to-inkwell
+    peer_project: devops-automation-514010
+    peer_network: inkwell-vpc
+
+# Maszyna (oficjalne minimum all-in-one: 4 vCPU, 8 GB RAM, 50 GB dysku)
+wazuh_vm_name: wazuh
+wazuh_vm_ip: 10.20.0.10
+wazuh_machine_type: e2-custom-4-8192
+wazuh_disk_size_gb: 60
+
+# Wazuh
+wazuh_install_version: "4.14"
+wazuh_agent_groups: [inkwell]
+wazuh_registration_password: "{{ vault_wazuh_registration_password }}"
