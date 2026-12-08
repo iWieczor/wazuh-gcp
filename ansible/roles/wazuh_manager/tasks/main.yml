@@ -21,6 +21,11 @@
     line: /swapfile none swap sw 0 0
 
 # --- instalacja (tylko gdy Wazuha jeszcze nie ma) ---
+- name: Czekaj na zakończenie cloud-init (na świeżej maszynie blokuje apt)
+  ansible.builtin.command: cloud-init status --wait
+  changed_when: false
+  failed_when: false
+
 - name: Skrypt instalacyjny Wazuha
   ansible.builtin.get_url:
     url: "https://packages.wazuh.com/{{ wazuh_install_version }}/wazuh-install.sh"
