@@ -1,0 +1,36 @@
+<!-- Własne reguły dla projektu Inkwell. Zakres ID: 100100-100199. -->
+<!-- Wbudowane reguły FIM: 550 = zmiana pliku, 553 = usunięcie, 554 = dodanie. -->
+
+<group name="local,inkwell,k3s,syscheck,">
+
+    <rule id="100100" level="10">
+        <if_sid>550</if_sid>
+        <field name="file">^/etc/rancher/k3s/</field>
+        <description>Inkwell: zmieniono konfigurację k3s: $(file)</description>
+        <mitre>
+            <id>T1543</id>
+        </mitre>
+    </rule>
+
+    <rule id="100101" level="10">
+        <if_sid>554</if_sid>
+        <field name="file">^/etc/rancher/k3s/</field>
+        <description>Inkwell: dodano plik w konfiguracji k3s: $(file)</description>
+    </rule>
+
+    <rule id="100102" level="10">
+        <if_sid>553</if_sid>
+        <field name="file">^/etc/rancher/k3s/</field>
+        <description>Inkwell: usunięto plik z konfiguracji k3s: $(file)</description>
+    </rule>
+
+    <rule id="100103" level="12">
+        <if_sid>550</if_sid>
+        <field name="file">^/usr/local/bin/k3s</field>
+        <description>Inkwell: zmieniono binarkę lub skrypt k3s: $(file)</description>
+        <mitre>
+            <id>T1554</id>
+        </mitre>
+    </rule>
+
+</group>
