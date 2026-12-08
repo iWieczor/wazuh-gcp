@@ -1,0 +1,13 @@
+# kolekcje Ansible instalowane lokalnie (ansible-galaxy ... -p ./collections)
+ansible/collections/
+
+# sekrety i artefakty instalatora Wazuha
+wazuh-install-files.tar
+*.pem
+*.key
+*.json
+.vault_pass*
+
+# IDE
+.idea/
+*.iml
