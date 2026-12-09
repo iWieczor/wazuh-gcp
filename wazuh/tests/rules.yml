@@ -1,0 +1,174 @@
+# Testy dekoderów i reguł Wazuha.
+# Każdy przypadek: ciąg logów przepuszczony przez wazuh-logtest w jednej sesji.
+# Oczekiwany wynik dotyczy OSTATNIEGO logu z przypadku.
+
+- name: sonda kube-probe jest pomijana, a nasz dekoder jej nie przechwytuje
+  logs:
+    - |-
+      2026-12-08T10:55:46.060648026Z stdout F 10.42.0.1 - - [08/Dec/2026:10:55:46 +0000] "GET /healthz HTTP/1.1" 200 16 "-" "kube-probe/1.37"
+  rule: 31108
+  level: 0
+  decoder: web-accesslog
+
+- name: Django ERROR
+  logs:
+    - |-
+      2026-12-08T10:32:00.123456789Z stdout F {"asctime": "2026-12-08 10:32:00,123", "levelname": "ERROR", "name": "blog.tasks", "message": "Something went wrong"}
+  rule: 100110
+  level: 5
+  decoder: inkwell-cri
+
+- name: Django CRITICAL
+  logs:
+    - |-
+      2026-12-08T10:33:00.123456789Z stdout F {"asctime": "2026-12-08 10:33:00,123", "levelname": "CRITICAL", "name": "django", "message": "Worker crashed"}
+  rule: 100111
+  level: 10
+  decoder: inkwell-cri
+
+- name: DisallowedHost (bot skanujący po IP)
+  logs:
+    - |-
+      2026-12-08T10:30:34.338187909Z stdout F {"asctime": "2026-12-08 10:30:34,336", "levelname": "ERROR", "name": "django.security.DisallowedHost", "message": "Invalid HTTP_HOST header: '34.116.130.81'.", "status_code": 400, "request": "<WSGIRequest: GET '/'>"}
+  rule: 100112
+  level: 6
+  decoder: inkwell-cri
+
+- name: seria DisallowedHost, czyli skanowanie
+  logs:
+    - repeat: 10
+      line: |-
+        2026-12-08T10:30:34.338187909Z stdout F {"asctime": "2026-12-08 10:30:34,336", "levelname": "ERROR", "name": "django.security.DisallowedHost", "message": "Invalid HTTP_HOST header: '34.116.130.81'.", "status_code": 400, "request": "<WSGIRequest: GET '/'>"}
+  rule: 100113
+  level: 10
+  decoder: inkwell-cri
+
+- name: aplikacja straciła bazę
+  logs:
+    - |-
+      2026-12-08T10:31:00.123456789Z stdout F {"asctime": "2026-12-08 10:31:00,123", "levelname": "ERROR", "name": "my_medium.health", "message": "Readiness database check failed", "error": "connection refused"}
+  rule: 100114
+  level: 10
+  decoder: inkwell-cri
+
+- name: nieudane logowanie (nie przechwytuje go wbudowana 2501)
+  logs:
+    - |-
+      2026-12-08T15:00:01.000000000Z stdout F {"asctime": "2026-12-08 15:00:01,000", "levelname": "WARNING", "name": "blog.auth", "message": "Login failed", "event": "login_failed", "srcuser": "alice", "srcip": "203.0.113.7"}
+  rule: 100115
+  level: 6
+  decoder: inkwell-cri
+
+- name: 5 nieudanych logowań z jednego IP, czyli brute-force
+  logs:
+    - repeat: 5
+      line: |-
+        2026-12-08T15:00:01.000000000Z stdout F {"asctime": "2026-12-08 15:00:01,000", "levelname": "WARNING", "name": "blog.auth", "message": "Login failed", "event": "login_failed", "srcuser": "alice", "srcip": "203.0.113.7"}
+  rule: 100116
+  level: 10
+  decoder: inkwell-cri
+
+- name: udane logowanie
+  logs:
+    - |-
+      2026-12-08T15:02:00.000000000Z stdout F {"asctime": "2026-12-08 15:02:00,000", "levelname": "INFO", "name": "blog.auth", "message": "Login succeeded", "event": "login_succeeded", "srcuser": "bob", "srcip": "198.51.100.1"}
+  rule: 100117
+  level: 3
+  decoder: inkwell-cri
+
+- name: udane logowanie po brute-force z tego samego IP
+  logs:
+    - repeat: 5
+      line: |-
+        2026-12-08T15:00:01.000000000Z stdout F {"asctime": "2026-12-08 15:00:01,000", "levelname": "WARNING", "name": "blog.auth", "message": "Login failed", "event": "login_failed", "srcuser": "alice", "srcip": "203.0.113.7"}
+    - |-
+      2026-12-08T15:01:00.000000000Z stdout F {"asctime": "2026-12-08 15:01:00,000", "levelname": "INFO", "name": "blog.auth", "message": "Login succeeded", "event": "login_succeeded", "srcuser": "alice", "srcip": "203.0.113.7"}
+  rule: 100118
+  level: 12
+  decoder: inkwell-cri
+
+- name: udane logowanie z innego IP po brute-force to zwykłe logowanie
+  logs:
+    - repeat: 5
+      line: |-
+        2026-12-08T15:00:01.000000000Z stdout F {"asctime": "2026-12-08 15:00:01,000", "levelname": "WARNING", "name": "blog.auth", "message": "Login failed", "event": "login_failed", "srcuser": "alice", "srcip": "203.0.113.7"}
+    - |-
+      2026-12-08T15:02:00.000000000Z stdout F {"asctime": "2026-12-08 15:02:00,000", "levelname": "INFO", "name": "blog.auth", "message": "Login succeeded", "event": "login_succeeded", "srcuser": "bob", "srcip": "198.51.100.1"}
+  rule: 100117
+  level: 3
+  decoder: inkwell-cri
+
+# --- k3s (journald) ---
+
+- name: zwykły błąd klog to szum, bez naszej reguły
+  logs:
+    - |-
+      Dec 08 11:00:07 k3s-master k3s[1340]: E1208 11:00:07.916601    1340 cronjob_controllerv2.go:202] "Unhandled Error" err="error syncing CronJobController inkwell/pg-backup, requeuing: Operation cannot be fulfilled on cronjobs.batch \"pg-backup\": the object has been modified; please apply your changes to the latest version and try again" logger="UnhandledError"
+  rule: 1002
+  level: 2
+  decoder: k3s
+
+- name: k3s fatal
+  logs:
+    - |-
+      Dec 08 13:00:00 k3s-master k3s[1340]: time="2026-12-08T13:00:00Z" level=fatal msg="starting kubernetes: preparing server: listen tcp :6443: bind: address already in use"
+  rule: 100130
+  level: 12
+  decoder: k3s
+
+- name: CrashLoopBackOff w inkwell
+  logs:
+    - |-
+      Dec 08 13:01:00 k3s-worker-2 k3s[1219]: E1208 13:01:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with CrashLoopBackOff: \"back-off 5m0s restarting failed container=web pod=web-cf6b99d95-7pcqb_inkwell(abc)\"" pod="inkwell/web-cf6b99d95-7pcqb" podUID="abc"
+  rule: 100131
+  level: 8
+  decoder: k3s
+
+- name: nie można pobrać obrazu
+  logs:
+    - |-
+      Dec 08 13:02:00 k3s-worker-2 k3s[1219]: E1208 13:02:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with ImagePullBackOff: \"Back-off pulling image\"" pod="inkwell/web-cf6b99d95-7pcqb" podUID="abc"
+  rule: 100132
+  level: 8
+  decoder: k3s
+
+- name: eviction
+  logs:
+    - |-
+      Dec 08 13:03:00 k3s-worker-1 k3s[1219]: I1208 13:03:00.123456    1219 eviction_manager.go:392] "Eviction manager: attempting to reclaim" resourceName="ephemeral-storage"
+  rule: 100133
+  level: 10
+  decoder: k3s
+
+- name: odrzucone żądanie do API k3s
+  logs:
+    - |-
+      Dec 08 13:04:00 k3s-master k3s[1340]: E1208 13:04:00.123456    1340 authentication.go:76] "Unable to authenticate the request" err="[invalid bearer token, service account token has been invalidated]"
+  rule: 100134
+  level: 6
+  decoder: k3s
+
+- name: seria odrzuconych żądań do API, czyli zgadywanie tokenów
+  logs:
+    - repeat: 10
+      line: |-
+        Dec 08 13:04:00 k3s-master k3s[1340]: E1208 13:04:00.123456    1340 authentication.go:76] "Unable to authenticate the request" err="[invalid bearer token, service account token has been invalidated]"
+  rule: 100135
+  level: 10
+  decoder: k3s
+
+- name: węzeł odrzucony przez k3s
+  logs:
+    - |-
+      Dec 08 13:05:00 k3s-worker-1 k3s[1219]: time="2026-12-08T13:05:00Z" level=info msg="Waiting to retrieve agent configuration; server is not ready: Node password rejected, duplicate hostname or contents of '/etc/rancher/node/password' may not match server node-passwd entry, try enabling a unique node name with the --with-node-id flag"
+  rule: 100136
+  level: 10
+  decoder: k3s
+
+- name: błąd k3s (logrus)
+  logs:
+    - |-
+      Dec 08 13:06:00 k3s-master k3s[1340]: time="2026-12-08T13:06:00Z" level=error msg="Failed to process config: something broke"
+  rule: 100137
+  level: 5
+  decoder: k3s

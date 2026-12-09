@@ -1,0 +1,65 @@
+name: Testy reguł Wazuha
+
+# Każda zmiana dekoderów, reguł lub testów jest sprawdzana na prawdziwym
+# managerze Wazuha, zanim trafi na serwer.
+on:
+  pull_request:
+    paths:
+      - "wazuh/decoders/**"
+      - "wazuh/rules/**"
+      - "wazuh/tests/**"
+      - "scripts/test_rules.py"
+      - ".github/workflows/rules.yml"
+  push:
+    branches: [main]
+    paths:
+      - "wazuh/decoders/**"
+      - "wazuh/rules/**"
+      - "wazuh/tests/**"
+      - "scripts/test_rules.py"
+      - ".github/workflows/rules.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Ta sama gałąź co wazuh_install_version w ansible/inventory/group_vars/all/main.yml.
+  WAZUH_VERSION: "4.14"
+
+jobs:
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalacja managera Wazuha
+        run: |
+          curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
+            | sudo gpg --dearmor -o /usr/share/keyrings/wazuh.gpg
+          echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" \
+            | sudo tee /etc/apt/sources.list.d/wazuh.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "wazuh-manager=${WAZUH_VERSION}.*" python3-yaml
+          /var/ossec/bin/wazuh-control info
+
+      - name: Nasze dekodery i reguły
+        run: |
+          sudo install -o wazuh -g wazuh -m 660 wazuh/decoders/local_decoder.xml /var/ossec/etc/decoders/local_decoder.xml
+          sudo install -o wazuh -g wazuh -m 660 wazuh/rules/local_rules.xml /var/ossec/etc/rules/local_rules.xml
+          sudo /var/ossec/bin/wazuh-analysisd -t
+
+      - name: Start managera
+        run: |
+          sudo systemctl start wazuh-manager
+          for i in $(seq 1 60); do
+            sudo test -S /var/ossec/queue/sockets/logtest && exit 0
+            sleep 2
+          done
+          echo "::error::analysisd nie wystartował"
+          sudo tail -n 50 /var/ossec/logs/ossec.log
+          exit 1
+
+      - name: Testy
+        run: sudo /usr/bin/python3 scripts/test_rules.py
