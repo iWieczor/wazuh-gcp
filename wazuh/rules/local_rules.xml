@@ -63,6 +63,7 @@
 
 <rule id="100113" level="10" frequency="10" timeframe="600">
     <if_matched_sid>100112</if_matched_sid>
+    <global_frequency />
     <description>Inkwell: seria odrzuconych żądań w 10 min, prawdopodobne skanowanie</description>
     <mitre>
         <id>T1595</id>
@@ -134,6 +135,54 @@
     <decoded_as>k3s</decoded_as>
     <field name="log_level">^error$</field>
     <description>Inkwell: błąd k3s: $(message)</description>
+</rule>
+
+</group>
+        <!-- Logowanie do aplikacji (logger blog.auth), dekoder: inkwell-cri.      -->
+        <!-- Django loguje pola srcip/srcuser, które Wazuh traktuje jak pola       -->
+        <!-- standardowe: działa same_srcip, geolokalizacja IP i firewall-drop.    -->
+<group name="local,inkwell,django,authentication,">
+
+<!-- 100115 ma poziom 6, bo wbudowana 2501 (poziom 5) też reaguje na       -->
+<!-- "login failed" i przy równym poziomie wygrywa jako wczytana wcześniej. -->
+<rule id="100115" level="6">
+    <decoded_as>inkwell-cri</decoded_as>
+    <field name="event">^login_failed$</field>
+    <description>Inkwell: nieudane logowanie do aplikacji (użytkownik: $(srcuser), IP: $(srcip))</description>
+    <group>authentication_failed,</group>
+</rule>
+
+<!-- global_frequency: Wazuh domyślnie koreluje zdarzenia tylko z jednego   -->
+<!-- agenta, a pody web działają na kilku węzłach. Bez tej opcji próg       -->
+<!-- brute-force rósłby z liczbą podów, a 100118 mogłaby nie zadziałać.     -->
+<rule id="100116" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>100115</if_matched_sid>
+    <same_srcip />
+    <global_frequency />
+    <description>Inkwell: 5 nieudanych logowań z jednego IP w 2 min, możliwe zgadywanie hasła (IP: $(srcip))</description>
+    <mitre>
+        <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,</group>
+</rule>
+
+<rule id="100117" level="3">
+    <decoded_as>inkwell-cri</decoded_as>
+    <field name="event">^login_succeeded$</field>
+    <description>Inkwell: udane logowanie do aplikacji (użytkownik: $(srcuser), IP: $(srcip))</description>
+    <group>authentication_success,</group>
+</rule>
+
+<rule id="100118" level="12" timeframe="600">
+    <if_sid>100117</if_sid>
+    <if_matched_sid>100116</if_matched_sid>
+    <same_srcip />
+    <global_frequency />
+    <description>Inkwell: udane logowanie z IP, z którego wcześniej zgadywano hasło (użytkownik: $(srcuser), IP: $(srcip))</description>
+    <mitre>
+        <id>T1110</id>
+    </mitre>
+    <group>authentication_success,</group>
 </rule>
 
 </group>
