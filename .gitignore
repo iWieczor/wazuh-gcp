@@ -11,3 +11,5 @@ wazuh-install-files.tar
 # IDE
 .idea/
 *.iml
+
+__pycache__/
