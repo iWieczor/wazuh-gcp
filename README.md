@@ -40,12 +40,32 @@ rozsyłana przez managera automatycznie:
 - **integralność plików (FIM)** w czasie rzeczywistym: `/etc/rancher/k3s/` (konfiguracja klastra) i `/usr/local/bin/` (binarki k3s).
   Dla katalogu k3s `report_changes="no"`: Wazuh zgłasza zmianę, ale nie wysyła treści pliku, bo `k3s.yaml` zawiera tokeny i klucze;
 - **logi usług k3s** z journald (`k3s.service` na masterze, `k3s-agent.service` na workerach);
-- **logi kontenerów** z namespace'u `inkwell` (`/var/log/containers/*_inkwell_*.log`);
-- domyślnie w Wazuhu: logowania SSH, audyt konfiguracji systemu (SCA), podatności pakietów.
+- **logi kontenerów** z namespace'u `inkwell` (`/var/log/containers/*_inkwell_*.log`):
+  - JSON z Django (python-json-logger): własny dekoder `inkwell-cri` i reguły 100110–100118,
+    w tym logowania do aplikacji z prawdziwym IP klienta (logger `blog.auth`),
+  - logi dostępowe gunicorna: wbudowany dekoder `web-accesslog` i wbudowane reguły `311xx`
+    (błędy 4xx/5xx, próby SQL injection, XSS, path traversal, skanery). Sondy `kube-probe` są pomijane (reguła 31108, poziom 0);
+- domyślnie w Wazuhu: logowania SSH, audyt konfiguracji systemu (SCA), podatności pakietów,
+  rozłączenie agenta (reguła 504; tak wykrywamy też awarię całego węzła).
+
+### Własne dekodery
+
+[`wazuh/decoders/local_decoder.xml`](wazuh/decoders/local_decoder.xml):
+
+| Dekoder | Źródło | Pola |
+|---|---|---|
+| `inkwell-cri` (+ `inkwell-cri-json`) | logi kontenerów, linie z JSON-em z Django | wszystkie klucze JSON: `levelname`, `name`, `message`, `status_code`, … |
+| `k3s` (+ `k3s-klog`) | journald k3s, format klog: `E1208 10:15:42.123456  1234 plik.go:123] …` | `log_level` (I/W/E/F), `klog_source`, `message` |
+| `k3s` (+ `k3s-logrus`) | journald k3s, format logrus: `time="…" level=error msg="…"` | `log_level`, `message` |
+
+Dekodery k3s używają wyrażeń PCRE2 (`type="pcre2"`), bo format klog z nawiasem `]` jest w natywnej
+składni Wazuha (OS_Regex, bez nawrotów) trudny do opisania.
 
 ### Własne reguły
 
-[`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.xml), zakres ID `100100–100199`:
+[`wazuh/rules/local_rules.xml`](wazuh/rules/local_rules.xml), zakres ID `100100–100199`.
+
+**Integralność konfiguracji k3s (FIM)**
 
 | ID | Poziom | Zdarzenie | MITRE ATT&CK |
 |---|---|---|---|
@@ -56,6 +76,84 @@ rozsyłana przez managera automatycznie:
 
 Wbudowane alerty FIM mają niskie poziomy (5–7). Zmiana konfiguracji klastra jest ważniejsza niż zmiana
 zwykłego pliku, więc reguły podnoszą jej poziom.
+
+**Aplikacja Django**
+
+| ID | Poziom | Zdarzenie | MITRE ATT&CK |
+|---|---|---|---|
+| 100110 | 5 | log `ERROR` z Django | |
+| 100111 | 10 | log `CRITICAL` z Django | |
+| 100112 | 6 | Django odrzuciło podejrzane żądanie (logger `django.security.*`, np. `DisallowedHost`) | T1595 |
+| 100113 | 10 | 10 zdarzeń 100112 w 10 min, czyli prawdopodobne skanowanie | T1595 |
+| 100114 | 10 | „Readiness database check failed”: aplikacja straciła połączenie z Postgresem | |
+
+`DisallowedHost` to w praktyce boty skanujące internet: wysyłają żądania z adresem IP zamiast domeny
+w nagłówku `Host`. Pojedyncze trafienia co kilka minut są normalne. Reguła 100113 reaguje dopiero na gęstszą serię.
+
+**Logowanie do aplikacji** (logger `blog.auth`, pola `srcip` i `srcuser`)
+
+| ID | Poziom | Zdarzenie | MITRE ATT&CK |
+|---|---|---|---|
+| 100115 | 6 | nieudane logowanie | |
+| 100116 | 10 | 5 nieudanych logowań z jednego IP w 2 min, czyli zgadywanie hasła | T1110.001 |
+| 100117 | 3 | udane logowanie (ślad audytowy: kto i skąd) | |
+| 100118 | 12 | udane logowanie z IP, które w ciągu 10 min wywołało 100116, czyli zgadywanie się udało | T1110 |
+
+Django loguje adres klienta i login pod nazwami `srcip` i `srcuser`. Dekoder JSON Wazuha traktuje te
+klucze jak pola standardowe (`src/analysisd/decoders/plugins/json_decoder.c`), co daje geolokalizację IP
+w panelu, korelację `<same_srcip />` i zgodność z wbudowanym skryptem blokowania `firewall-drop`.
+Reguły mają standardowe grupy `authentication_failed`, `authentication_failures` i `authentication_success`,
+więc trafiają do statystyk logowań w panelu obok SSH. Wszystkie alerty logowania: `rule.groups:authentication`.
+
+**Klaster k3s (journald)**
+
+| ID | Poziom | Zdarzenie | MITRE ATT&CK |
+|---|---|---|---|
+| 100130 | 12 | k3s kończy działanie błędem krytycznym (`fatal`/`panic`, klog `F`) | |
+| 100131 | 8 | pod z namespace'u `inkwell` w CrashLoopBackOff (wycisza się na 10 min) | |
+| 100132 | 8 | nie można pobrać obrazu kontenera, `ImagePullBackOff`/`ErrImagePull` (wycisza się na 10 min) | |
+| 100133 | 10 | kubelet usuwa pody z powodu braku zasobów (eviction) | |
+| 100134 | 6 | odrzucone żądanie do API k3s (nieprawidłowy token) | T1110 |
+| 100135 | 10 | 10 zdarzeń 100134 w 2 min, czyli możliwe zgadywanie tokenów | T1110 |
+| 100136 | 10 | węzeł odrzucony przez k3s („Node password rejected”) | |
+| 100137 | 5 | pozostałe `level=error` z k3s (logrus) | |
+
+Zwykłe błędy klog (`E…`) celowo nie mają reguły. W działającym klastrze to kilkadziesiąt do ponad stu linii
+dziennie bez znaczenia (konflikty wersji obiektów, brak metryk HPA tuż po starcie, kubelet czytający
+limity zakończonego poda). Zostają przy wbudowanej regule 1002 (poziom 2, poniżej progu alertu).
+Reguły obejmują tylko komunikaty, które k3s wypisuje przy domyślnym poziomie logowania. Na przykład
+„Node is NotReady” jest logowane dopiero przy `-v=2`, dlatego awarię węzła wykrywa reguła 504 (rozłączenie agenta).
+
+Reguły korelujące dla logów aplikacji (100113, 100116, 100118) mają opcję `<global_frequency />`,
+czyli zliczają zdarzenia ze wszystkich agentów razem. Pody `web` działają na kilku węzłach, a liczy się
+ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa tylko na masterze.
+
+### Pułapki znalezione przy pisaniu reguł
+
+- **Pre-dekoder Wazuha źle tnie znacznik czasu containerd.** Linie w `/var/log/containers/` zaczynają się od
+  `2026-12-08T10:30:34.338187909Z stdout F `. Wazuh rozpoznaje to jako ISO 8601, ale zakłada stałą długość
+  32 znaków (`…000000+00:00`), a containerd ma 30 (9 cyfr i `Z`). Ucina więc dwa znaki za dużo i do
+  dekoderów trafia `F <treść>`. Dlatego `inkwell-cri` szuka `^F `, a we wbudowanym `web-accesslog` pojawia się
+  bezsensowne pole `srcip2: 'F'`. Źródło: `src/analysisd/cleanevent.c`.
+- **Reguły główne muszą mieć poziom > 2.** Reguły bez `if_sid` są sprawdzane od najwyższego poziomu,
+  a przy równym poziomie w kolejności wczytania (lokalne na końcu). Wbudowana reguła 1002 (poziom 2) reaguje
+  na słowa w rodzaju „error” i przechwyciłaby nasze zdarzenia, gdyby reguły główne miały poziom 0–2.
+  Dlatego nie ma tu typowego „cichego rodzica” z poziomem 0. Źródło: `src/analysisd/rules_list.c`.
+- **Wbudowane reguły z ogólnymi frazami też potrafią wyprzedzić nasze.** Reguła 2501 (poziom 5) reaguje
+  na „login failed” (bez rozróżniania wielkości liter) i przechwytywała „Login failed” z Django, dopóki
+  100115 miała ten sam poziom 5. Dlatego 100115 ma poziom 6. Przy nowej regule warto sprawdzić
+  w `wazuh-logtest`, czy w fazie 3 pojawia się nasze ID, a nie wbudowane.
+- **Korelacja domyślnie działa tylko w obrębie jednego agenta.** `frequency` i `if_matched_sid` liczą
+  wyłącznie zdarzenia z tego samego agenta, chyba że reguła ma `<global_frequency />`
+  (`src/analysisd/eventinfo.c`). Bez tej opcji próg brute-force rósł z liczbą podów `web` (przy dwóch podach
+  alarm padł dopiero przy 9. próbie), a 100118 nie zadziałałaby, gdyby udane logowanie trafiło na inny węzeł.
+- **`frequency="10"` oznacza dokładnie 10 zdarzeń** (sprawdzone w `wazuh-logtest` 4.14.11).
+- **`wazuh-logtest` nie zapisuje alertów i nie odróżnia agentów.** „Alert to be generated” znaczy tylko,
+  że log wygenerowałby alert. Problemu z korelacją między agentami logtest nie pokaże, bo wszystkie linie
+  w sesji pochodzą z jednego źródła. Reguły korelujące trzeba sprawdzić na prawdziwych logach (sekcja „Test reguły”).
+- **Prawdziwe IP klienta wymaga `externalTrafficPolicy: Local` w Traefiku.** Przy domyślnym `Cluster`
+  ServiceLB k3s podmienia adres źródłowy (SNAT), więc aplikacja widzi adres wewnętrzny. Django bierze
+  **ostatni** wpis `X-Forwarded-For`, czyli ten dopisany przez Traefika; wcześniejsze może podrobić klient.
 
 ## Struktura repozytorium
 
@@ -78,6 +176,7 @@ ansible/
     wazuh_manager/
 wazuh/
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
+  decoders/local_decoder.xml     własne dekodery
   rules/local_rules.xml          własne reguły
 ```
 
@@ -125,10 +224,15 @@ ansible-playbook playbooks/manager.yml    # tylko serwer i konfiguracja Wazuha
 
 Playbooki są idempotentne: drugie uruchomienie z rzędu daje `changed=0`.
 
-### Zmiana reguł lub konfiguracji agentów
+### Zmiana reguł, dekoderów lub konfiguracji agentów
 
-1. Edytujesz plik w `wazuh/` i robisz commit.
-2. `ansible-playbook playbooks/manager.yml`.
+1. Zbierasz prawdziwe próbki logów z węzła. Dla journald `journalctl -u k3s -o short` daje linie dokładnie
+   w formacie, w jakim agent wysyła je do managera.
+2. Edytujesz plik w `wazuh/`.
+3. `ansible-playbook playbooks/manager.yml`.
+4. Testujesz próbki na managerze w `sudo /var/ossec/bin/wazuh-logtest`: faza 2 pokazuje dekoder i pola,
+   faza 3 regułę. Po zmianie dekoderów potrzebny jest restart managera (robi go handler).
+5. Commit.
 
 Zabezpieczenia przed zepsuciem działającego serwera:
 - `agent.conf` jest sprawdzany przez `verify-agent-conf` przed wgraniem. Plik z błędem nie trafia na serwer.
@@ -158,6 +262,28 @@ ansible role_k3s_master -m command -a "touch /etc/rancher/k3s/test-wazuh" --beco
 ansible role_k3s_master -m command -a "rm /etc/rancher/k3s/test-wazuh" --become      # alert 100102
 ```
 W panelu: **Threat Hunting**, wyszukiwanie `rule.id:100101`.
+
+Odrzucone żądanie do API k3s (z adresu na liście `admin_cidrs`):
+```bash
+curl -sk -H "Authorization: Bearer zly-token" https://<IP k3s-master>:6443/api   # 401, alert 100134
+```
+
+Logowanie do aplikacji: 5 razy złe hasło na `https://inkwell-app.duckdns.org/login/`, potem poprawne.
+Oczekiwany wynik: 4× 100115, przy 5. próbie 100116, po udanym logowaniu 100118, wszystkie z Twoim publicznym IP.
+
+Reguły dla logów Django i k3s najłatwiej sprawdzić w `wazuh-logtest`, wklejając linie w formacie z węzła.
+Prawdziwy alert w panelu bez udziału aplikacji da się wywołać plikiem testowym, który agent potraktuje
+jak log kontenera (na dowolnym węźle Inkwell):
+
+```bash
+sudo touch /var/log/containers/wazuhtest_inkwell_test.log
+sleep 70   # agent co minutę szuka nowych plików pasujących do wzorca
+echo "$(date -u +%Y-%m-%dT%H:%M:%S.000000000Z) stdout F "'{"levelname": "WARNING", "name": "blog.auth", "message": "Login failed", "event": "login_failed", "srcuser": "test", "srcip": "203.0.113.7"}' \
+  | sudo tee -a /var/log/containers/wazuhtest_inkwell_test.log      # alert 100115
+sudo rm /var/log/containers/wazuhtest_inkwell_test.log
+```
+
+Wszystkie alerty własnych reguł w panelu: `rule.groups:inkwell`.
 
 ## Odtworzenie od zera
 
@@ -206,11 +332,16 @@ przerwie część z nich przepada.
 - rola `wazuh_agent`, playbook `wazuh-agents.yml`, krok w CI i import w `site.yml`,
 - VPC peering `to-wazuh` opisany w roli `gcp_network`,
 - hasło rejestracji agentów w Vaulcie (`vault_wazuh_registration_password`),
-- lista adresów administratora `admin_cidrs` zamiast jednego adresu.
+- lista adresów administratora `admin_cidrs` zamiast jednego adresu,
+- Traefik z `externalTrafficPolicy: Local` (rola `k3s_server`): prawdziwe IP klienta w `X-Forwarded-For`.
+  Ruch z internetu wchodzi tylko przez mastera, a workery nie odpowiadają na 80/443,
+- logi logowania do aplikacji (`blog/signals.py`): sygnały `user_login_failed` i `user_logged_in`,
+  JSON z polami `event`, `srcuser`, `srcip`, bez haseł, z testami.
 
 ## Dalsze kroki
 
-- reguły dla logów aplikacji Django (nieudane logowania) i automatyczna reakcja (active response),
+- automatyczne blokowanie IP po 100116 (active response, skrypt `firewall-drop`). Do przemyślenia: blokować
+  na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
 - retencja indeksów z alertami (dysk 60 GB).
