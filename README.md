@@ -3,7 +3,8 @@
 Serwer [Wazuh](https://wazuh.com) (SIEM/XDR) w osobnym projekcie Google Cloud, monitorujący klaster k3s
 aplikacji [Inkwell](https://github.com/mariuszderda/inkwell-app). Cała infrastruktura i konfiguracja
 serwera są opisane w Ansible: od pustego projektu do działającego Wazuha z agentami i własnymi regułami
-jednym poleceniem, w około 10 minut.
+jednym poleceniem, w około 10 minut. Dekodery i reguły są sprawdzane automatycznymi testami w GitHub Actions
+na tymczasowym managerze Wazuha, zanim trafią na serwer.
 
 ## Architektura
 
@@ -178,6 +179,11 @@ wazuh/
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
   decoders/local_decoder.xml     własne dekodery
   rules/local_rules.xml          własne reguły
+  tests/rules.yml                przypadki testowe: logi → oczekiwana reguła, poziom, dekoder
+scripts/
+  test_rules.py                  uruchamia testy przez wazuh-logtest i sprawdza pokrycie
+.github/workflows/
+  rules.yml                      CI: instaluje managera Wazuha 4.14 i uruchamia testy
 ```
 
 ## Wymagania
@@ -228,17 +234,61 @@ Playbooki są idempotentne: drugie uruchomienie z rzędu daje `changed=0`.
 
 1. Zbierasz prawdziwe próbki logów z węzła. Dla journald `journalctl -u k3s -o short` daje linie dokładnie
    w formacie, w jakim agent wysyła je do managera.
-2. Edytujesz plik w `wazuh/`.
-3. `ansible-playbook playbooks/manager.yml`.
-4. Testujesz próbki na managerze w `sudo /var/ossec/bin/wazuh-logtest`: faza 2 pokazuje dekoder i pola,
-   faza 3 regułę. Po zmianie dekoderów potrzebny jest restart managera (robi go handler).
-5. Commit.
+2. Na nowej gałęzi dopisujesz przypadki testowe do `wazuh/tests/rules.yml` i edytujesz plik w `wazuh/`.
+3. Push i PR: GitHub Actions uruchamia testy na tymczasowym managerze. Produkcyjny serwer nie jest dotykany.
+4. Gdy CI jest zielone: merge i `ansible-playbook playbooks/manager.yml`. Po zmianie dekoderów potrzebny jest
+   restart managera (robi go handler).
+5. Reguły korelujące między agentami (`<global_frequency />`) sprawdzasz dodatkowo na prawdziwych logach
+   (sekcja „Test reguły”), bo logtest tego nie potrafi.
+
+Do szybkich prób przed napisaniem testu nadal przydaje się ręczny `sudo /var/ossec/bin/wazuh-logtest`
+na managerze: faza 2 pokazuje dekoder i pola, faza 3 regułę.
 
 Zabezpieczenia przed zepsuciem działającego serwera:
 - `agent.conf` jest sprawdzany przez `verify-agent-conf` przed wgraniem. Plik z błędem nie trafia na serwer.
   Manager sam roześle poprawny plik agentom, a agenty zrestartują się same.
 - Po zmianie reguł handler najpierw uruchamia `wazuh-analysisd -t`, a dopiero gdy test przejdzie,
   restartuje managera. Błąd w regule zatrzymuje playbook, a manager działa dalej na starej konfiguracji.
+
+### Automatyczne testy reguł
+
+Workflow [`.github/workflows/rules.yml`](.github/workflows/rules.yml) uruchamia się przy PR-ach i pushach do
+`main`, które zmieniają dekodery, reguły, testy, skrypt lub sam workflow (filtr `paths`), oraz ręcznie
+(„Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z gałęzi 4.14
+(tej samej co na serwerze; bez indexera i panelu), wgrywa nasze pliki, sprawdza je `wazuh-analysisd -t`,
+uruchamia managera i testy. Całość trwa około 2 minut.
+
+Każdy przypadek w [`wazuh/tests/rules.yml`](wazuh/tests/rules.yml) to ciąg logów przepuszczony przez
+`wazuh-logtest -U reguła:poziom:dekoder` w jednej sesji. Logtest porównuje wynik **ostatniego** logu
+z oczekiwanym; wcześniejsze logi budują historię dla reguł korelujących (np. 4 nieudane logowania przed piątym).
+Każda reguła ma też osobny test z jednym logiem.
+
+```yaml
+- name: 5 nieudanych logowań z jednego IP, czyli brute-force
+  logs:
+    - repeat: 5          # ta sama linia 5 razy
+      line: |-           # tekst dosłowny: znaki ", ' i \ bez escapowania
+        2026-12-08T15:00:01.000000000Z stdout F {"levelname": "WARNING", ...}
+  rule: 100116
+  level: 10
+  decoder: inkwell-cri   # nazwa dekodera-rodzica, tak jak w fazie 2 logtestu
+```
+
+Skrypt sprawdza też **pokrycie**: każda reguła z `local_rules.xml` i każdy dekoder-rodzic musi mieć test,
+inaczej CI jest czerwone („reguła 100140 nie ma testu”). Wyjątki (reguły FIM 100100–100103, bo zdarzenia
+syscheck to nie linie logu) są w słowniku `NOT_TESTABLE` w skrypcie, razem z powodem.
+
+Uruchomienie na serwerze (logtest niczego nie zapisuje, więc to bezpieczne):
+```bash
+sudo python3 scripts/test_rules.py              # wszystkie testy + pokrycie
+sudo python3 scripts/test_rules.py inny.yml     # wybrany plik, bez sprawdzania pokrycia
+```
+Sam skrypt da się sprawdzić bez Wazuha, podstawiając atrapę logtestu:
+`WAZUH_LOGTEST=/ścieżka/do/atrapy python3 scripts/test_rules.py`.
+
+Czerwone CI nie blokuje merge'a (gałąź `main` nie ma reguły ochrony). Gdyby ją włączyć z wymaganym checkiem
+`rules`, PR-y zmieniające tylko np. README utknęłyby w oczekiwaniu na check, który przez filtr `paths`
+nigdy się nie uruchomi.
 
 ### Panel
 
@@ -271,8 +321,7 @@ curl -sk -H "Authorization: Bearer zly-token" https://<IP k3s-master>:6443/api  
 Logowanie do aplikacji: 5 razy złe hasło na `https://inkwell-app.duckdns.org/login/`, potem poprawne.
 Oczekiwany wynik: 4× 100115, przy 5. próbie 100116, po udanym logowaniu 100118, wszystkie z Twoim publicznym IP.
 
-Reguły dla logów Django i k3s najłatwiej sprawdzić w `wazuh-logtest`, wklejając linie w formacie z węzła.
-Prawdziwy alert w panelu bez udziału aplikacji da się wywołać plikiem testowym, który agent potraktuje
+Reguły dla logów Django i k3s sprawdzają automatyczne testy (sekcja wyżej). Prawdziwy alert w panelu bez udziału aplikacji da się wywołać plikiem testowym, który agent potraktuje
 jak log kontenera (na dowolnym węźle Inkwell):
 
 ```bash
@@ -340,6 +389,13 @@ przerwie część z nich przepada.
 
 ## Dalsze kroki
 
+- password spraying (różne loginy z jednego IP, T1110.003): reguła z `<same_srcip />`, `<different_srcuser />`
+  i `<global_frequency />`. Uwagi z analizy `src/analysisd/eventinfo.c`: `different_srcuser` liczy wcześniejsze
+  zdarzenia z loginem **innym niż bieżące**, a nie liczbę różnych loginów; nowa reguła musi mieć poziom 11,
+  bo przy poziomie 10 wyprzedzi ją 100116 (wczytana wcześniej); 100118 trzeba przestawić z `if_matched_sid 100116`
+  na `if_matched_group authentication_failures`, żeby łapała też sukces po sprayingu,
+- logi PostgreSQL (`FATAL: password authentication failed`) i nieudane backupy `pg-backup`: oba źródła
+  są już zbierane, brakuje reguł,
 - automatyczne blokowanie IP po 100116 (active response, skrypt `firewall-drop`). Do przemyślenia: blokować
   na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
 - audit log Kubernetesa (API serwera k3s),
