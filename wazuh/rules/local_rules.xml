@@ -195,7 +195,7 @@
 
 <rule id="100120" level="10">
     <if_sid>31100</if_sid>
-    <field name="url" type="pcre2">^/\.(env|git|aws|ssh|svn|ht)|^/id_rsa$|^/(settings|config)\.py|^/[^?]*\.(sql|bak|swp|pem)$</field>
+    <url type="pcre2">^/\.(env|git|aws|ssh|svn|ht)|^/id_rsa$|^/(settings|config)\.py|^/[^?]*\.(sql|bak|swp|pem)$</field>
     <description>Inkwell: próba dostępu do wrażliwego pliku ($(url))</description>
     <mitre>
         <id>T1552.001</id>
