@@ -186,3 +186,31 @@
 </rule>
 
 </group>
+
+        <!-- Polowanie na pliki z sekretami w logach web (dekoder web-accesslog).  -->
+        <!-- Wbudowana 31516 ma starą listę ścieżek; tu dokładamy nowoczesne cele   -->
+        <!-- (.env, .git, .aws, backup.sql...) z wyższą wagą. Osobno: plik faktycznie -->
+        <!-- zwrócony kodem 200, czyli realny wyciek.                                -->
+<group name="local,inkwell,web,">
+
+<rule id="100120" level="10">
+    <if_sid>31101,31108,31516</if_sid>
+    <url type="pcre2">^/\.(env|git|aws|ssh|svn|ht)|^/id_rsa$|^/(settings|config)\.py|^/[^?]*\.(sql|bak|swp|pem)$</url>
+    <description>Inkwell: próba dostępu do wrażliwego pliku ($(url))</description>
+    <mitre>
+        <id>T1552.001</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+<rule id="100121" level="13">
+    <if_sid>100120</if_sid>
+    <id>^200$</id>
+    <description>Inkwell: WRAŻLIWY PLIK ZWROCONY (200), możliwy wyciek sekretu ($(url))</description>
+    <mitre>
+        <id>T1552.001</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+</group>

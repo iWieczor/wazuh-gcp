@@ -172,3 +172,61 @@
   rule: 100137
   level: 5
   decoder: k3s
+
+# --- web: polowanie na pliki z sekretami ---
+
+- name: próba dostępu do /.env (404) -> 100120
+  logs:
+    - |-
+      2026-12-09T19:00:00.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:19:00:00 +0000] "GET /.env HTTP/1.1" 404 179 "-" "curl/8.5.0"
+  rule: 100120
+  level: 10
+  decoder: web-accesslog
+
+- name: /.ssh/id_rsa (404) -> 100120, wyżej niż wbudowana 31516
+  logs:
+    - |-
+      2026-12-09T19:00:01.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:19:00:01 +0000] "GET /.ssh/id_rsa HTTP/1.1" 404 179 "-" "curl/8.5.0"
+  rule: 100120
+  level: 10
+  decoder: web-accesslog
+
+- name: wrażliwy plik zwrócony 200 -> 100121 (wyciek)
+  logs:
+    - |-
+      2026-12-09T19:00:02.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:19:00:02 +0000] "GET /.env HTTP/1.1" 200 512 "-" "curl/8.5.0"
+  rule: 100121
+  level: 13
+  decoder: web-accesslog
+
+- name: zwykły 404 to nie wrażliwy plik -> 31101
+  logs:
+    - |-
+      2026-12-09T19:00:03.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:19:00:03 +0000] "GET /nieistnieje HTTP/1.1" 404 179 "-" "curl/8.5.0"
+  rule: 31101
+  level: 5
+  decoder: web-accesslog
+
+- name: profil autora o nazwie .env (200) NIE jest atakiem -> 31108
+  logs:
+    - |-
+      2026-12-09T20:00:00.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:20:00:00 +0000] "GET /author/.env/ HTTP/1.1" 200 2048 "-" "Mozilla/5.0"
+  rule: 31108
+  level: 0
+  decoder: web-accesslog
+
+- name: artykuł o slugu id_rsa (200) NIE jest atakiem -> 31108
+  logs:
+    - |-
+      2026-12-09T20:00:01.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:20:00:01 +0000] "GET /article/id_rsa/ HTTP/1.1" 200 4096 "-" "Mozilla/5.0"
+  rule: 31108
+  level: 0
+  decoder: web-accesslog
+
+- name: wyszukiwanie frazy dump.sql (200) NIE jest atakiem -> 31100
+  logs:
+    - |-
+      2026-12-09T20:00:02.000000000Z stdout F 10.42.0.1 - - [09/Dec/2026:20:00:02 +0000] "GET /search/?q=dump.sql HTTP/1.1" 200 4096 "-" "Mozilla/5.0"
+  rule: 31100
+  level: 0
+  decoder: web-accesslog
