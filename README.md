@@ -247,8 +247,10 @@ na managerze: faza 2 pokazuje dekoder i pola, faza 3 regułę.
 Zabezpieczenia przed zepsuciem działającego serwera:
 - `agent.conf` jest sprawdzany przez `verify-agent-conf` przed wgraniem. Plik z błędem nie trafia na serwer.
   Manager sam roześle poprawny plik agentom, a agenty zrestartują się same.
-- Po zmianie reguł handler najpierw uruchamia `wazuh-analysisd -t`, a dopiero gdy test przejdzie,
-  restartuje managera. Błąd w regule zatrzymuje playbook, a manager działa dalej na starej konfiguracji.
+- Dekodery i reguły są sprawdzane przez `wazuh-analysisd -t` przy **każdym** przebiegu, nie tylko po zmianie.
+    Gdy test nie przejdzie, playbook przywraca poprzednie pliki i kończy się błędem. Na dysku zostaje
+    poprawna konfiguracja, więc manager wstanie także po restarcie maszyny.
+- Zmiany w `ossec.conf` są stosowane (test i restart) przed wgraniem reguł, żeby błąd w regułach nie zgubił restartu.
 
 ### Automatyczne testy reguł
 

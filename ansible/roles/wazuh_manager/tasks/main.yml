@@ -99,6 +99,11 @@
     validate: /var/ossec/bin/verify-agent-conf -f %s
   loop: "{{ wazuh_agent_groups }}"
 
+# Restart po zmianach w ossec.conf od razu: błąd w regułach niżej przerwałby
+# playbook, a następny przebieg nie wiedziałby już, że restart był potrzebny.
+- name: Zastosuj zmiany w ossec.conf przed wgraniem reguł
+  ansible.builtin.meta: flush_handlers
+
 # --- własne dekodery i reguły: wgraj, sprawdź, a po błędzie przywróć poprzednie ---
 - name: Dekodery i reguły
   block:
