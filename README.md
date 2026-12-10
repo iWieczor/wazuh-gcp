@@ -254,11 +254,9 @@ Zabezpieczenia przed zepsuciem działającego serwera:
 
 ### Automatyczne testy reguł
 
-Workflow [`.github/workflows/rules.yml`](.github/workflows/rules.yml) uruchamia się przy PR-ach i pushach do
-`main`, które zmieniają dekodery, reguły, testy, skrypt lub sam workflow (filtr `paths`), oraz ręcznie
-(„Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z gałęzi 4.14
+Workflow rules.yml uruchamia się przy każdym PR-ze, pushu do main oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z gałęzi 4.14
 (tej samej co na serwerze; bez indexera i panelu), wgrywa nasze pliki, sprawdza je `wazuh-analysisd -t`,
-uruchamia managera i testy. Całość trwa około 2 minut.
+uruchamia managera i testy. Sprawdza też agent.conf przez verify-agent-conf.
 
 Każdy przypadek w [`wazuh/tests/rules.yml`](wazuh/tests/rules.yml) to ciąg logów przepuszczony przez
 `wazuh-logtest -U reguła:poziom:dekoder` w jednej sesji. Logtest porównuje wynik **ostatniego** logu
@@ -288,9 +286,8 @@ sudo python3 scripts/test_rules.py inny.yml     # wybrany plik, bez sprawdzania 
 Sam skrypt da się sprawdzić bez Wazuha, podstawiając atrapę logtestu:
 `WAZUH_LOGTEST=/ścieżka/do/atrapy python3 scripts/test_rules.py`.
 
-Czerwone CI nie blokuje merge'a (gałąź `main` nie ma reguły ochrony). Gdyby ją włączyć z wymaganym checkiem
-`rules`, PR-y zmieniające tylko np. README utknęłyby w oczekiwaniu na check, który przez filtr `paths`
-nigdy się nie uruchomi.
+Drugi workflow, [`ansible.yml`](.github/workflows/ansible.yml), sprawdza składnię playbooków i uruchamia `ansible-lint`.
+Oba checki (`rules` i `ansible`) są wymagane: czerwone CI blokuje merge do `main`.
 
 ### Panel
 

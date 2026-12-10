@@ -1,5 +1,5 @@
 profile: basic
 exclude_paths:
-  - ansible/collections/
+  - collections/
 skip_list:
   - var-naming[no-role-prefix]

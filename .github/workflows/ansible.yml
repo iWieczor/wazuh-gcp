@@ -1,0 +1,45 @@
+name: Ansible
+
+# Bez filtra "paths": ten check uruchamia się na każdym PR-ze,
+# więc może być wymagany w ochronie gałęzi main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ansible:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        # ansible.cfg (roles_path, collections_path) działa tylko z tego katalogu
+        working-directory: ansible
+    env:
+      # ansible.cfg wskazuje plik z hasłem, którego w CI nie ma i być nie powinno.
+      # Lint i składnia nie odszyfrowują sekretów, wystarczy atrapa.
+      ANSIBLE_VAULT_PASSWORD_FILE: /tmp/vault_pass_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Atrapa hasła do Vaulta
+        run: echo "atrapa" > "$ANSIBLE_VAULT_PASSWORD_FILE"
+
+      - name: Instalacja Ansible i lintera
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Kolekcje
+        run: ansible-galaxy collection install -r requirements.yml -p ./collections
+
+      - name: Składnia playbooków
+        run: ansible-playbook --syntax-check playbooks/*.yml
+
+      - name: ansible-lint
+        run: ansible-lint --offline
