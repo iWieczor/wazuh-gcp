@@ -165,6 +165,9 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 - **Prawdziwe IP klienta wymaga `externalTrafficPolicy: Local` w Traefiku.** Przy domyślnym `Cluster`
   ServiceLB k3s podmienia adres źródłowy (SNAT), więc aplikacja widzi adres wewnętrzny. Django bierze
   **ostatni** wpis `X-Forwarded-For`, czyli ten dopisany przez Traefika; wcześniejsze może podrobić klient.
+- **Log dostępowy gunicorna domyślnie zawiera adres Traefika, nie klienta.** Wbudowane reguły webowe widziały
+    więc wszystkich klientów pod jednym adresem, a `firewall-drop` zablokowałby Traefika. Inkwell podmienia adres
+    w `gunicorn.conf.py` na ostatni wpis `X-Forwarded-For`.
 
 ## Struktura repozytorium
 

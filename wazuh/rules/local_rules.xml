@@ -196,7 +196,7 @@
 <rule id="100120" level="10">
     <if_sid>31100,31108,31511</if_sid>
     <url type="pcre2">(?i)^/(?!(author|article|tag)/[^/?]*/?(\?|$))([^?]*/)?((\.|%2e)(env|git|aws|ssh|svn|ht|kube|docker)|id_(rsa|ed25519)(\?|$)|(settings|config)\.py|[^/?]*\.(sql|bak|swp|pem|key|dump|sqlite3?)(\.(gz|zip|bz2|xz))?(\?|$))</url>
-    <description>Inkwell: próba dostępu do wrażliwego pliku ($(url))</description>
+    <description>Inkwell: próba dostępu do wrażliwego pliku ($(url), IP: $(srcip))</description>
     <mitre>
         <id>T1552.001</id>
     </mitre>
@@ -206,7 +206,7 @@
 <rule id="100121" level="13">
     <if_sid>100120</if_sid>
     <id>^200$</id>
-    <description>Inkwell: WRAŻLIWY PLIK ZWROCONY (200), możliwy wyciek sekretu ($(url))</description>
+    <description>Inkwell: WRAŻLIWY PLIK ZWROCONY (200), możliwy wyciek sekretu ($(url), IP: $(srcip))</description>
     <mitre>
         <id>T1552.001</id>
     </mitre>
