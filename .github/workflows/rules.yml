@@ -1,23 +1,9 @@
 name: Testy reguł Wazuha
 
-# Każda zmiana dekoderów, reguł lub testów jest sprawdzana na prawdziwym
-# managerze Wazuha, zanim trafi na serwer.
 on:
   pull_request:
-    paths:
-      - "wazuh/decoders/**"
-      - "wazuh/rules/**"
-      - "wazuh/tests/**"
-      - "scripts/test_rules.py"
-      - ".github/workflows/rules.yml"
   push:
     branches: [main]
-    paths:
-      - "wazuh/decoders/**"
-      - "wazuh/rules/**"
-      - "wazuh/tests/**"
-      - "scripts/test_rules.py"
-      - ".github/workflows/rules.yml"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +29,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq "wazuh-manager=${WAZUH_VERSION}.*" python3-yaml
           sudo /var/ossec/bin/wazuh-control info
+
+      - name: Konfiguracja agentów (agent.conf)
+        run: |
+          for f in wazuh/shared/*/agent.conf; do
+            echo "== $f"
+            sudo /var/ossec/bin/verify-agent-conf -f "$PWD/$f"
+          done
 
       - name: Nasze dekodery i reguły
         run: |
