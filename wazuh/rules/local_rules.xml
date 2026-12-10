@@ -25,9 +25,9 @@
     </rule>
 
     <rule id="100103" level="12">
-        <if_sid>550</if_sid>
+        <if_sid>550,553,554</if_sid>
         <field name="file">^/usr/local/bin/k3s</field>
-        <description>Inkwell: zmieniono binarkę lub skrypt k3s: $(file)</description>
+        <description>Inkwell: zmieniono, dodano lub usunięto plik k3s: $(file)</description>
         <mitre>
             <id>T1554</id>
         </mitre>
