@@ -230,3 +230,69 @@
   rule: 31100
   level: 0
   decoder: web-accesslog
+
+# --- obejścia reguł 100120/100121 ---
+
+- name: /.env z parametrem, 200 -> 100121 (wyciek)
+  logs:
+    - |-
+      2026-12-10T12:00:00.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:00 +0000] "GET /.env?x=1 HTTP/1.1" 200 512 "-" "curl/8.5.0"
+  rule: 100121
+  level: 13
+  decoder: web-accesslog
+
+- name: .env w podkatalogu, 200 -> 100121
+  logs:
+    - |-
+      2026-12-10T12:00:01.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:01 +0000] "GET /app/.env HTTP/1.1" 200 512 "-" "curl/8.5.0"
+  rule: 100121
+  level: 13
+  decoder: web-accesslog
+
+- name: spakowany zrzut bazy, 200 -> 100121
+  logs:
+    - |-
+      2026-12-10T12:00:02.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:02 +0000] "GET /backup.sql.gz HTTP/1.1" 200 90512 "-" "curl/8.5.0"
+  rule: 100121
+  level: 13
+  decoder: web-accesslog
+
+- name: plik SQLite z parametrem, 200 -> 100121
+  logs:
+    - |-
+      2026-12-10T12:00:03.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:03 +0000] "GET /db.sqlite3?x=1 HTTP/1.1" 200 90512 "-" "curl/8.5.0"
+  rule: 100121
+  level: 13
+  decoder: web-accesslog
+
+- name: kropka zakodowana jako %2e (404) -> 100120
+  logs:
+    - |-
+      2026-12-10T12:00:04.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:04 +0000] "GET /%2eenv HTTP/1.1" 404 179 "-" "curl/8.5.0"
+  rule: 100120
+  level: 10
+  decoder: web-accesslog
+
+- name: /.env zakończone błędem 500 -> 100120
+  logs:
+    - |-
+      2026-12-10T12:00:05.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:05 +0000] "GET /.env HTTP/1.1" 500 179 "-" "curl/8.5.0"
+  rule: 100120
+  level: 10
+  decoder: web-accesslog
+
+- name: profil autora jan.env bez ukośnika (301) NIE jest atakiem -> 31108
+  logs:
+    - |-
+      2026-12-10T12:00:06.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:06 +0000] "GET /author/jan.env HTTP/1.1" 301 0 "-" "Mozilla/5.0"
+  rule: 31108
+  level: 0
+  decoder: web-accesslog
+
+- name: /.env pobierane przez wget (404) -> 100120
+  logs:
+    - |-
+      2026-12-10T12:00:07.000000000Z stdout F 10.42.0.1 - - [10/Dec/2026:12:00:07 +0000] "GET /.env HTTP/1.1" 404 179 "-" "Wget/1.21.4"
+  rule: 100120
+  level: 10
+  decoder: web-accesslog
