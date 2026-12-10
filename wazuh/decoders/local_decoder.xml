@@ -22,6 +22,15 @@
 <program_name>^k3s$</program_name>
 </decoder>
 
+        <!-- klog z polem pod="namespace/nazwa": osobne pole "pod" do korelacji.   -->
+        <!-- Musi stać przed k3s-klog, bo wygrywa pierwszy pasujący dekoder.       -->
+<decoder name="k3s-klog-pod">
+<parent>k3s</parent>
+<prematch type="pcre2">^[IWEF]\d{4} .* pod="</prematch>
+<regex type="pcre2">^([IWEF])\d{4} \S+\s+\d+ ([^\]]+)\] (.* pod="([^"]+)".*)$</regex>
+<order>log_level, klog_source, message, pod</order>
+</decoder>
+
         <!-- klog (kubelet, apiserver, kontrolery):                                -->
         <!-- "E1208 10:15:42.123456    1234 plik.go:123] komunikat"                -->
         <!-- Pierwsza litera = poziom: I info, W warning, E error, F fatal.         -->

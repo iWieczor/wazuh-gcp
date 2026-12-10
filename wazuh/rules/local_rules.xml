@@ -88,18 +88,33 @@
     <description>Inkwell: k3s zakończył działanie błędem krytycznym: $(message)</description>
 </rule>
 
-<rule id="100131" level="8" ignore="600">
+<!-- Bez ignore="600": działa na całą regułę, więc awaria jednego poda     -->
+<!-- uciszałaby pozostałe. Powtórki tego samego poda przejmują 100138/139. -->
+<!-- Poziom 1, nie 0: reguła korelująca o poziomie 0 nigdy nie zadziała.   -->
+<rule id="100131" level="8">
     <decoded_as>k3s</decoded_as>
     <match>CrashLoopBackOff</match>
-    <field name="message">pod="inkwell/</field>
-    <description>Inkwell: pod w pętli restartów (CrashLoopBackOff)</description>
+    <field name="pod">^inkwell/</field>
+    <description>Inkwell: pod w pętli restartów (CrashLoopBackOff): $(pod)</description>
 </rule>
 
-<rule id="100132" level="8" ignore="600">
+<rule id="100138" level="1" frequency="2" timeframe="600">
+    <if_matched_sid>100131</if_matched_sid>
+    <same_field>pod</same_field>
+    <description>Inkwell: powtórka CrashLoopBackOff w ciągu 10 min: $(pod)</description>
+</rule>
+
+<rule id="100132" level="8">
     <decoded_as>k3s</decoded_as>
     <match>ImagePullBackOff|ErrImagePull</match>
-    <field name="message">pod="inkwell/</field>
-    <description>Inkwell: nie można pobrać obrazu kontenera</description>
+    <field name="pod">^inkwell/</field>
+    <description>Inkwell: nie można pobrać obrazu kontenera: $(pod)</description>
+</rule>
+
+<rule id="100139" level="1" frequency="2" timeframe="600">
+    <if_matched_sid>100132</if_matched_sid>
+    <same_field>pod</same_field>
+    <description>Inkwell: powtórka błędu pobierania obrazu w ciągu 10 min: $(pod)</description>
 </rule>
 
 <rule id="100133" level="10">

@@ -121,13 +121,14 @@ sprawdza przed wszystkimi innymi, więc bez nich udane żądania i ruch z `wget`
 | ID | Poziom | Zdarzenie | MITRE ATT&CK |
 |---|---|---|---|
 | 100130 | 12 | k3s kończy działanie błędem krytycznym (`fatal`/`panic`, klog `F`) | |
-| 100131 | 8 | pod z namespace'u `inkwell` w CrashLoopBackOff (wycisza się na 10 min) | |
-| 100132 | 8 | nie można pobrać obrazu kontenera, `ImagePullBackOff`/`ErrImagePull` (wycisza się na 10 min) | |
+| 100131 | 8 | pod z namespace'u `inkwell` w CrashLoopBackOff (powtórki tego samego poda wyciszone na 10 min) | |
+| 100132 | 8 | nie można pobrać obrazu kontenera, `ImagePullBackOff`/`ErrImagePull` (powtórki tego samego poda wyciszone na 10 min) | |
 | 100133 | 10 | kubelet usuwa pody z powodu braku zasobów (eviction) | |
 | 100134 | 6 | odrzucone żądanie do API k3s (nieprawidłowy token) | T1110 |
 | 100135 | 10 | 10 zdarzeń 100134 w 2 min, czyli możliwe zgadywanie tokenów | T1110 |
 | 100136 | 10 | węzeł odrzucony przez k3s („Node password rejected”) | |
 | 100137 | 5 | pozostałe `level=error` z k3s (logrus) | |
+| 100138, 100139 | 1 | powtórka 100131 lub 100132 dla tego samego poda; poniżej progu zapisu alertów | |
 
 Zwykłe błędy klog (`E…`) celowo nie mają reguły. W działającym klastrze to kilkadziesiąt do ponad stu linii
 dziennie bez znaczenia (konflikty wersji obiektów, brak metryk HPA tuż po starcie, kubelet czytający
