@@ -194,8 +194,8 @@
 <group name="local,inkwell,web,">
 
 <rule id="100120" level="10">
-    <if_sid>31101,31108,31516</if_sid>
-    <url type="pcre2">^/\.(env|git|aws|ssh|svn|ht)|^/id_rsa$|^/(settings|config)\.py|^/[^?]*\.(sql|bak|swp|pem)$</url>
+    <if_sid>31100,31108,31511</if_sid>
+    <url type="pcre2">(?i)^/(?!(author|article|tag)/[^/?]*/?(\?|$))([^?]*/)?((\.|%2e)(env|git|aws|ssh|svn|ht|kube|docker)|id_(rsa|ed25519)(\?|$)|(settings|config)\.py|[^/?]*\.(sql|bak|swp|pem|key|dump|sqlite3?)(\.(gz|zip|bz2|xz))?(\?|$))</url>
     <description>Inkwell: próba dostępu do wrażliwego pliku ($(url))</description>
     <mitre>
         <id>T1552.001</id>

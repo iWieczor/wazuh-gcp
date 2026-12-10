@@ -106,6 +106,16 @@ w panelu, korelację `<same_srcip />` i zgodność z wbudowanym skryptem blokowa
 Reguły mają standardowe grupy `authentication_failed`, `authentication_failures` i `authentication_success`,
 więc trafiają do statystyk logowań w panelu obok SSH. Wszystkie alerty logowania: `rule.groups:authentication`.
 
+**Wrażliwe pliki** (logi dostępowe gunicorna)
+
+| ID | Poziom | Zdarzenie | MITRE ATT&CK |
+|---|---|---|---|
+| 100120 | 10 | próba pobrania wrażliwego pliku (`.env`, `.git`, klucze, zrzuty bazy), także w podkatalogu i z parametrami | T1552.001 |
+| 100121 | 13 | taki plik został zwrócony z kodem 200, czyli możliwy wyciek | T1552.001 |
+
+Reguła 100120 jest podpięta pod 31100, 31108 i 31511. Dwie ostatnie mają poziom 0, a takie reguły Wazuh
+sprawdza przed wszystkimi innymi, więc bez nich udane żądania i ruch z `wget` omijałyby naszą regułę.
+
 **Klaster k3s (journald)**
 
 | ID | Poziom | Zdarzenie | MITRE ATT&CK |
