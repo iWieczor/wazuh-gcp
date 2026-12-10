@@ -296,3 +296,45 @@
   rule: 100120
   level: 10
   decoder: web-accesslog
+
+# --- wyciszanie powtórek osobno dla każdego poda ---
+
+- name: ten sam pod znów w CrashLoopBackOff -> 100138 (powtórka)
+  logs:
+    - repeat: 3
+      line: |-
+        Dec 10 13:01:00 k3s-worker-2 k3s[1219]: E1210 13:01:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with CrashLoopBackOff: \"back-off 5m0s\"" pod="inkwell/web-a" podUID="a"
+  rule: 100138
+  level: 1
+  decoder: k3s
+
+- name: inny pod w CrashLoopBackOff NIE jest powtórką -> 100131
+  logs:
+    - repeat: 2
+      line: |-
+        Dec 10 13:01:00 k3s-worker-2 k3s[1219]: E1210 13:01:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with CrashLoopBackOff: \"back-off 5m0s\"" pod="inkwell/web-a" podUID="a"
+    - |-
+      Dec 10 13:02:00 k3s-worker-2 k3s[1219]: E1210 13:02:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with CrashLoopBackOff: \"back-off 5m0s\"" pod="inkwell/web-b" podUID="b"
+  rule: 100131
+  level: 8
+  decoder: k3s
+
+- name: ten sam pod znów bez obrazu -> 100139 (powtórka)
+  logs:
+    - repeat: 3
+      line: |-
+        Dec 10 13:03:00 k3s-worker-2 k3s[1219]: E1210 13:03:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with ImagePullBackOff: \"Back-off pulling image\"" pod="inkwell/web-a" podUID="a"
+  rule: 100139
+  level: 1
+  decoder: k3s
+
+- name: inny pod bez obrazu NIE jest powtórką -> 100132
+  logs:
+    - repeat: 2
+      line: |-
+        Dec 10 13:03:00 k3s-worker-2 k3s[1219]: E1210 13:03:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with ImagePullBackOff: \"Back-off pulling image\"" pod="inkwell/web-a" podUID="a"
+    - |-
+      Dec 10 13:04:00 k3s-worker-2 k3s[1219]: E1210 13:04:00.123456    1219 pod_workers.go:1379] "Error syncing pod, skipping" err="failed to \"StartContainer\" for \"web\" with ImagePullBackOff: \"Back-off pulling image\"" pod="inkwell/web-b" podUID="b"
+  rule: 100132
+  level: 8
+  decoder: k3s
