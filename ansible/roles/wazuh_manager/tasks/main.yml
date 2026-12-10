@@ -6,7 +6,7 @@
   register: swapfile
 
 - name: Uprawnienia pliku swap
-  ansible.builtin.file:
+  ansible.builtin.fille:
     path: /swapfile
     mode: "0600"
 
