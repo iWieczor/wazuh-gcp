@@ -1,0 +1,69 @@
+name: OpenTofu
+
+# Plan przy każdym PR-ze, który zmienia infrastrukturę.
+# Konto tofu-plan ma tylko odczyt: kod z PR-a (przed review) nie może niczego zmienić.
+# PR-y z forków nie dostają tokenu OIDC, więc dla nich ten workflow nie zaloguje się do GCP.
+on:
+  pull_request:
+    paths:
+      - "tofu/**"
+      - ".github/workflows/tofu.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write       # token OIDC dla WIF (pula github-plan)
+      pull-requests: write  # komentarz z planem
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.13.11   # ta sama wersja co lokalnie
+          tofu_wrapper: false     # czyste wyjście komend, bez opakowania akcji
+
+      # Przed logowaniem: źle sformatowany kod nie potrzebuje dostępu do GCP, żeby odpaść
+      - name: Formatowanie
+        run: tofu fmt -check -recursive -diff
+
+      - name: Logowanie do GCP (tylko odczyt)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github-plan/providers/github   # z tofu output
+          service_account: tofu-plan@wazuh-lab-516914.iam.gserviceaccount.com          # z tofu output
+          project_id: wazuh-lab-516914
+
+      - name: Init
+        run: tofu init -input=false
+
+      - name: Walidacja
+        run: tofu validate
+
+      # -lock=false: konto ma tylko odczyt bucketu, a blokada to zapis pliku .tflock
+      - name: Plan
+        run: |
+          tofu plan -input=false -lock=false -no-color -out=tfplan
+          tofu show -no-color tfplan > plan.txt
+
+      - name: Plan w podsumowaniu i w komentarzu
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### \`tofu plan\` dla ${GITHUB_SHA::7}"
+            echo '```'
+            tail -c 60000 plan.txt   # limit komentarza w GitHubie to 65 536 znaków
+            echo '```'
+          } > plan.md
+          cat plan.md >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR" --body-file plan.md
