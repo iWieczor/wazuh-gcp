@@ -395,6 +395,20 @@ Po odbudowie instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
   działającego serwera; zmiana typu maszyny lub dysku to świadoma, ręczna decyzja.
 - Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na cały internet). <!-- TODO: usuń tę linię, jeśli sieć default została -->
 
+## Retencja alertów
+
+Alerty są przechowywane **30 dni** (`wazuh_alerts_retention_days`), potem usuwane automatycznie:
+
+- **indexer:** polityka ISM `wazuh-alerts-retention` usuwa indeksy `wazuh-alerts-*` starsze niż 30 dni.
+  Indeksy `wazuh-states-*` (inwentarz, podatności) to bieżący stan agentów i nie są objęte.
+- **manager:** cron usuwa pliki w `/var/ossec/logs/alerts` i `archives` starsze niż 30 dni.
+
+Okres wynika z zasady ograniczenia przechowywania z RODO: alerty zawierają adresy IP i loginy, czyli dane osobowe.
+Projekt nie podlega PCI DSS (12 miesięcy) ani KRI. Przy obecnym ruchu (6–30 MB dziennie) to poniżej 1 GB.
+
+Baza podatności (`/var/ossec/queue/vd`, około 14 GB) ma stały rozmiar i nie jest objęta retencją.
+Przy zajętości dysku 95% indexer przestaje przyjmować alerty, więc zajętość warto obserwować (`df -h /`).
+
 ## Koszty
 
 Głównym kosztem jest maszyna działająca 24/7. Gdy nie jest potrzebna:
@@ -429,4 +443,3 @@ przerwie część z nich przepada.
   na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
-- retencja indeksów z alertami (dysk 60 GB).
