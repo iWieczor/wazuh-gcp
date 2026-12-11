@@ -80,9 +80,10 @@ resource "google_iam_workload_identity_pool_provider" "github_plan" {
     "google.subject"       = "assertion.sub"
     "attribute.repository" = "assertion.repository"
   }
+  # PR-y z tego repo oraz push do main (plan przed zatwierdzeniem apply)
   attribute_condition = join(" && ", [
     "assertion.repository=='${local.github_repo}'",
-    "assertion.event_name=='pull_request'",
+    "(assertion.event_name=='pull_request' || (assertion.event_name=='push' && assertion.ref=='refs/heads/main'))",
   ])
 
   oidc {
@@ -117,4 +118,64 @@ resource "google_storage_bucket_iam_member" "tofu_plan_state" {
   bucket = "wazuh-lab-516914-tfstate"
   role   = "roles/storage.objectViewer"
   member = google_service_account.tofu_plan.member
+}
+
+# --- tofu apply po merge'u: osobna pula i konto z uprawnieniami do zmian ---
+# Tokeny tylko z main i tylko z zadania w środowisku "infra" (wymaga zatwierdzenia w GitHubie).
+resource "google_iam_workload_identity_pool" "github_apply" {
+  workload_identity_pool_id = "github-apply"
+  display_name              = "GitHub Actions: apply (main)"
+}
+
+resource "google_iam_workload_identity_pool_provider" "github_apply" {
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github_apply.workload_identity_pool_id
+  workload_identity_pool_provider_id = "github"
+
+  attribute_mapping = {
+    "google.subject"       = "assertion.sub"
+    "attribute.repository" = "assertion.repository"
+  }
+  attribute_condition = join(" && ", [
+    "assertion.repository=='${local.github_repo}'",
+    "assertion.ref=='refs/heads/main'",
+    "assertion.environment=='infra'",
+  ])
+
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+}
+
+resource "google_service_account" "tofu_apply" {
+  account_id   = "tofu-apply"
+  display_name = "GitHub Actions: tofu apply"
+}
+
+resource "google_service_account_iam_member" "tofu_apply_wif" {
+  service_account_id = google_service_account.tofu_apply.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_apply.name}/attribute.repository/${local.github_repo}"
+}
+
+# projectIamAdmin pozwala nadać sobie dowolną rolę: to konto jest w praktyce Ownerem.
+# Chronią je: warunek WIF (main + środowisko infra) i zatwierdzenie w GitHubie.
+resource "google_project_iam_member" "tofu_apply" {
+  for_each = toset([
+    "roles/compute.admin",
+    "roles/iam.serviceAccountAdmin",
+    "roles/iam.workloadIdentityPoolAdmin",
+    "roles/resourcemanager.projectIamAdmin",
+    "roles/serviceusage.serviceUsageAdmin",
+  ])
+
+  project = local.project
+  role    = each.value
+  member  = google_service_account.tofu_apply.member
+}
+
+# Stan, blokada i uprawnienia do bucketu: tylko na tym jednym buckecie
+resource "google_storage_bucket_iam_member" "tofu_apply_state" {
+  bucket = "wazuh-lab-516914-tfstate"
+  role   = "roles/storage.admin"
+  member = google_service_account.tofu_apply.member
 }
