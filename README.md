@@ -229,8 +229,9 @@ repozytorium Inkwell. Edycja: `EDITOR=nano ansible-vault edit inventory/group_va
 
 - `infra.yml` używa tokenu z `gcloud auth print-access-token`, czyli konta zalogowanego w `gcloud`.
   Dzięki temu nie koliduje z `application-default`, które w repo Inkwell jest ustawione na konto serwisowe `ansible`.
-- `manager.yml` łączy się przez SSH tunelem IAP (`ProxyCommand` z `gcloud compute start-iap-tunnel`)
-  kluczem `~/.ssh/google_compute_engine`. Klucz tworzy pierwsze `gcloud compute ssh`.
+- `manager.yml` łączy się przez SSH tunelem IAP (`ProxyCommand` z `gcloud compute start-iap-tunnel`).
+  Maszyna ma włączony OS Login: o dostępie decyduje IAM, a nazwa użytkownika pochodzi z profilu OS Login
+  (`gcloud compute os-login describe-profile`). Lokalnie ustawia ją zmienna `WAZUH_SSH_USER`.
 
 ## Użycie
 
