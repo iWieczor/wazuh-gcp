@@ -76,3 +76,9 @@ resource "google_compute_instance" "wazuh" {
     ignore_changes  = [boot_disk[0].initialize_params[0].image]
   }
 }
+
+resource "google_compute_network_peering" "to_inkwell" {
+  name         = "to-inkwell"
+  network      = google_compute_network.wazuh.self_link
+  peer_network = "https://www.googleapis.com/compute/v1/projects/devops-automation-514010/global/networks/inkwell-vpc"
+}
