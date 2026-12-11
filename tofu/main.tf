@@ -42,3 +42,36 @@ resource "google_compute_firewall" "iap" {
     ports    = ["22", "443"]
   }
 }
+
+resource "google_compute_instance" "wazuh" {
+  name         = "wazuh"
+  zone         = "europe-central2-a"
+  machine_type = "e2-custom-4-8192"   # oficjalne minimum all-in-one
+  tags         = ["wazuh"]            # na ten tag celują reguły firewalla
+
+  boot_disk {
+    auto_delete = true
+    initialize_params {
+      image = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
+      size  = 60
+      type  = "pd-balanced"
+    }
+  }
+
+  network_interface {
+    subnetwork = google_compute_subnetwork.wazuh.id
+    network_ip = "10.20.0.10"
+    access_config {}   # efemeryczny publiczny adres; usuń tę linię, jeśli w 4a accessConfigs jest puste
+  }
+
+  metadata = {
+    enable-oslogin = "TRUE"
+  }
+
+  # Brak bloku service_account = maszyna bez konta serwisowego (jak --no-service-account)
+
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [boot_disk[0].initialize_params[0].image]
+  }
+}
