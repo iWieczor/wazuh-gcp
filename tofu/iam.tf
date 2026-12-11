@@ -63,3 +63,58 @@ resource "google_compute_instance_iam_member" "github_deploy_os_admin" {
   role          = "roles/compute.osAdminLogin"
   member        = google_service_account.github_deploy.member
 }
+
+# --- tofu plan w pull requestach: osobna pula i konto TYLKO DO ODCZYTU ---
+# Osobna pula, nie drugi dostawca w puli "github": principalSet działa na całą pulę,
+# więc token z PR-a mógłby wtedy działać jako github-deploy.
+resource "google_iam_workload_identity_pool" "github_plan" {
+  workload_identity_pool_id = "github-plan"
+  display_name              = "GitHub Actions: plan (PR)"
+}
+
+resource "google_iam_workload_identity_pool_provider" "github_plan" {
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github_plan.workload_identity_pool_id
+  workload_identity_pool_provider_id = "github"
+
+  attribute_mapping = {
+    "google.subject"       = "assertion.sub"
+    "attribute.repository" = "assertion.repository"
+  }
+  attribute_condition = join(" && ", [
+    "assertion.repository=='${local.github_repo}'",
+    "assertion.event_name=='pull_request'",
+  ])
+
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+}
+
+resource "google_service_account" "tofu_plan" {
+  account_id   = "tofu-plan"
+  display_name = "GitHub Actions: tofu plan (odczyt)"
+}
+
+resource "google_service_account_iam_member" "tofu_plan_wif" {
+  service_account_id = google_service_account.tofu_plan.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_plan.name}/attribute.repository/${local.github_repo}"
+}
+
+resource "google_project_iam_member" "tofu_plan" {
+  for_each = toset([
+    "roles/viewer",               # odczyt zasobów (sieć, maszyna, konta, WIF, API)
+    "roles/iam.securityReviewer", # odczyt polityk IAM: plan porównuje role z kodem
+  ])
+
+  project = local.project
+  role    = each.value
+  member  = google_service_account.tofu_plan.member
+}
+
+# Tylko odczyt stanu. Plan w PR-ze działa z -lock=false, więc zapis (plik blokady) nie jest potrzebny.
+resource "google_storage_bucket_iam_member" "tofu_plan_state" {
+  bucket = "wazuh-lab-516914-tfstate"
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.tofu_plan.member
+}
