@@ -1,0 +1,77 @@
+name: Wdrożenie
+
+# Po merge'u do main wdraża konfigurację managera (playbooks/manager.yml).
+# Zadanie działa w środowisku "wazuh": czeka na ręczne zatwierdzenie,
+# a GCP wydaje dostęp tylko zadaniom z tego środowiska (warunek w Workload Identity Federation).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "wazuh/**"
+      - "ansible/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Jedno wdrożenie naraz; kolejne czeka, zamiast przerywać trwające.
+concurrency:
+  group: wazuh-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: wazuh
+    permissions:
+      contents: read
+      id-token: write   # token OIDC dla Workload Identity Federation
+    defaults:
+      run:
+        working-directory: ansible
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Logowanie do GCP (bez kluczy)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deploy@wazuh-lab-516914.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Instalacja Ansible
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Hasło do Vaulta
+        env:
+          VAULT_PASS: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+        run: |
+          mkdir -p ~/.ansible
+          printf '%s' "$VAULT_PASS" > ~/.ansible/vault_pass_wazuh
+          chmod 600 ~/.ansible/vault_pass_wazuh
+
+      # Klucz tylko na ten przebieg: OS Login sam go unieważni po 30 minutach.
+      - name: Klucz SSH w OS Login
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keygen -t ed25519 -N "" -q -f ~/.ssh/google_compute_engine
+          gcloud compute os-login ssh-keys add \
+            --key-file ~/.ssh/google_compute_engine.pub --ttl 30m > /dev/null
+          echo "WAZUH_SSH_USER=$(gcloud compute os-login describe-profile \
+            --format='value(posixAccounts[0].username)')" >> "$GITHUB_ENV"
+
+      - name: Wdrożenie
+        run: ansible-playbook playbooks/manager.yml
+
+      - name: Usunięcie klucza SSH
+        if: always()
+        run: |
+          gcloud compute os-login ssh-keys remove \
+            --key-file ~/.ssh/google_compute_engine.pub 2>/dev/null \
+            || echo "Klucza nie było, nie ma czego usuwać"

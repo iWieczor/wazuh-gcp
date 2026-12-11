@@ -348,6 +348,21 @@ sudo rm /var/log/containers/wazuhtest_inkwell_test.log
 
 Wszystkie alerty własnych reguł w panelu: `rule.groups:inkwell`.
 
+## Wdrożenie automatyczne (CD)
+
+Po merge'u do `main` workflow [`deploy.yml`](.github/workflows/deploy.yml) uruchamia `manager.yml`,
+ale dopiero po zatwierdzeniu w GitHubie (środowisko `wazuh`, Actions → „Review deployments”).
+`infra.yml` zostaje ręczne, bo wymagałby uprawnień do sieci i maszyn.
+
+- **Bez kluczy w sekretach:** GitHub loguje się do GCP przez Workload Identity Federation. GCP przyjmuje
+  token tylko z tego repo i tylko z zadania w środowisku `wazuh` (warunek dostawcy `github`).
+- **Konto `github-deploy`** ma tylko: tunel IAP, odczyt maszyn i SSH z sudo przez OS Login na maszynie `wazuh`.
+- **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
+- **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
+
+Ograniczenie: maszyna działa z domyślnym kontem Compute Engine, które ma rolę `editor` w projekcie.
+Lepiej byłoby dać jej własne konto bez uprawnień.
+
 ## Odtworzenie od zera
 
 ```bash
