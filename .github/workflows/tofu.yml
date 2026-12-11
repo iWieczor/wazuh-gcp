@@ -1,10 +1,17 @@
 name: OpenTofu
 
-# Plan przy każdym PR-ze, który zmienia infrastrukturę.
-# Konto tofu-plan ma tylko odczyt: kod z PR-a (przed review) nie może niczego zmienić.
-# PR-y z forków nie dostają tokenu OIDC, więc dla nich ten workflow nie zaloguje się do GCP.
+# PR:           fmt, validate, plan (konto tofu-plan, tylko odczyt) → komentarz w PR-ze
+# push do main: plan → jeśli są zmiany, apply czeka na zatwierdzenie w środowisku "infra"
+#               i stosuje DOKŁADNIE plan z zadania plan (plik tfplan)
+# PR-y z forków nie dostają tokenu OIDC, więc nie zalogują się do GCP.
+# Akcje przypięte po SHA, w komentarzu wersja. SHA tagu: git ls-remote --tags https://github.com/<akcja>
 on:
   pull_request:
+    paths:
+      - "tofu/**"
+      - ".github/workflows/tofu.yml"
+  push:
+    branches: [main]
     paths:
       - "tofu/**"
       - ".github/workflows/tofu.yml"
@@ -20,26 +27,28 @@ jobs:
       contents: read
       id-token: write       # token OIDC dla WIF (pula github-plan)
       pull-requests: write  # komentarz z planem
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
     defaults:
       run:
         working-directory: tofu
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: opentofu/setup-opentofu@v1
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
         with:
           tofu_version: 1.13.11   # ta sama wersja co lokalnie
-          tofu_wrapper: false     # czyste wyjście komend, bez opakowania akcji
+          tofu_wrapper: false     # czyste wyjście komend
 
       # Przed logowaniem: źle sformatowany kod nie potrzebuje dostępu do GCP, żeby odpaść
       - name: Formatowanie
         run: tofu fmt -check -recursive -diff
 
       - name: Logowanie do GCP (tylko odczyt)
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
-          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github-plan/providers/github   # z tofu output
-          service_account: tofu-plan@wazuh-lab-516914.iam.gserviceaccount.com          # z tofu output
+          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github-plan/providers/github
+          service_account: tofu-plan@wazuh-lab-516914.iam.gserviceaccount.com
           project_id: wazuh-lab-516914
 
       - name: Init
@@ -48,22 +57,97 @@ jobs:
       - name: Walidacja
         run: tofu validate
 
-      # -lock=false: konto ma tylko odczyt bucketu, a blokada to zapis pliku .tflock
+      # -lock=false: tofu-plan ma tylko odczyt bucketu, a blokada to zapis pliku .tflock.
+      # -detailed-exitcode: 0 = brak zmian, 1 = błąd, 2 = są zmiany.
       - name: Plan
+        id: plan
         run: |
-          tofu plan -input=false -lock=false -no-color -out=tfplan
+          set +e
+          tofu plan -input=false -lock=false -no-color -detailed-exitcode -out=tfplan
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then
+            exit 1
+          fi
+          if [ "$code" -eq 2 ]; then
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+          fi
           tofu show -no-color tfplan > plan.txt
 
-      - name: Plan w podsumowaniu i w komentarzu
+      - name: Plan w podsumowaniu (i w komentarzu przy PR-ze)
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          EVENT: ${{ github.event_name }}
+          CHANGES: ${{ steps.plan.outputs.changes }}
         run: |
           {
             echo "### \`tofu plan\` dla ${GITHUB_SHA::7}"
+            if [ "$EVENT" = "push" ] && [ "$CHANGES" = "true" ]; then
+              echo "Zadanie **apply** czeka na zatwierdzenie (środowisko \`infra\`). Zatwierdzasz dokładnie ten plan."
+            fi
             echo '```'
             tail -c 60000 plan.txt   # limit komentarza w GitHubie to 65 536 znaków
             echo '```'
           } > plan.md
           cat plan.md >> "$GITHUB_STEP_SUMMARY"
-          gh pr comment "$PR" --body-file plan.md
+          if [ "$EVENT" = "pull_request" ]; then
+            gh pr comment "$PR" --body-file plan.md
+          fi
+
+      # Plik planu dla zadania apply. Ścieżki w krokach "uses" liczą się od katalogu repo,
+      # nie od working-directory (ono dotyczy tylko kroków "run").
+      - name: Zapis planu dla apply
+        if: github.event_name == 'push' && steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tfplan
+          path: tofu/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    # Tylko po merge'u do main i tylko gdy plan coś zmienia (bez zmian = bez zatwierdzania)
+    if: github.event_name == 'push' && needs.plan.outputs.changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: infra      # czeka na zatwierdzenie; GCP przyjmuje token tylko z tego środowiska
+    concurrency:
+      group: tofu-apply     # jeden apply naraz, kolejny czeka
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write       # token OIDC dla WIF (pula github-apply)
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+
+      - name: Logowanie do GCP (zmiany)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        with:
+          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github-apply/providers/github
+          service_account: tofu-apply@wazuh-lab-516914.iam.gserviceaccount.com
+          project_id: wazuh-lab-516914
+
+      - name: Plan z zadania plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tfplan
+          path: tofu
+
+      - name: Init
+        run: tofu init -input=false
+
+      # Stosuje zapisany plan. Jeśli stan zmienił się od planu, apply odmówi (plan nieaktualny).
+      # Tu blokada jest włączona: tofu-apply może zapisać plik .tflock.
+      - name: Apply
+        run: tofu apply -input=false -no-color tfplan
