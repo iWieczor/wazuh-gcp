@@ -375,12 +375,12 @@ w kolejności wymaganej przez GCP. Nie rusza projektu Inkwell. **Historia alert�
 
 Wynik testu (8.12.2026):
 
-| Etap | Czas |
+| Etap | Czas / wynik |
 |---|---|
-| `teardown.yml` | TODO |
-| `site.yml` od pustego projektu do działającego Wazuha | 10 min 25 s |
-| ponowna rejestracja agentów | TODO (automatycznie / wymagała ręcznego wymuszenia) |
-| peering `to-wazuh` po stronie Inkwell | TODO (wrócił do ACTIVE sam / wymagał odtworzenia) |
+| `teardown.yml` | 2 min 20 s |
+| `site.yml` od pustego projektu do działającego Wazuha | 10 min 43 s |
+| ponowna rejestracja agentów | automatycznie: agenty wróciły jako `Active` z nowymi ID, bez ręcznych kroków |
+| peering `to-wazuh` po stronie Inkwell | wrócił do `ACTIVE` sam |
 
 Po odbudowie instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
 
@@ -393,7 +393,7 @@ Po odbudowie instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
 - **Treść plików k3s nie opuszcza węzłów** (`report_changes="no"`).
 - **Maszyna i peering są tworzone przez `gcloud` tylko wtedy, gdy ich brakuje.** Ansible nie modyfikuje
   działającego serwera; zmiana typu maszyny lub dysku to świadoma, ręczna decyzja.
-- Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na cały internet). <!-- TODO: usuń tę linię, jeśli sieć default została -->
+- Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na cały internet).
 
 ## Retencja alertów
 
