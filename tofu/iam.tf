@@ -23,8 +23,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository"  = "assertion.repository"
     "attribute.environment" = "assertion.environment"
   }
-  # Token przyjmowany tylko z tego repo i tylko z zadania w środowisku "wazuh"
-  attribute_condition = "assertion.repository=='${local.github_repo}' && assertion.environment=='wazuh'"
+  # Token przyjmowany tylko z tego repo, ze środowiska "wazuh" i z gałęzi main.
+  # Ograniczenie gałęzi jest też w ustawieniach środowiska w GitHubie; tu jest drugą warstwą.
+  attribute_condition = join(" && ", [
+    "assertion.repository=='${local.github_repo}'",
+    "assertion.environment=='wazuh'",
+    "assertion.ref=='refs/heads/main'",
+  ])
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
