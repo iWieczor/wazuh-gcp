@@ -229,8 +229,9 @@ repozytorium Inkwell. Edycja: `EDITOR=nano ansible-vault edit inventory/group_va
 
 - `infra.yml` używa tokenu z `gcloud auth print-access-token`, czyli konta zalogowanego w `gcloud`.
   Dzięki temu nie koliduje z `application-default`, które w repo Inkwell jest ustawione na konto serwisowe `ansible`.
-- `manager.yml` łączy się przez SSH tunelem IAP (`ProxyCommand` z `gcloud compute start-iap-tunnel`)
-  kluczem `~/.ssh/google_compute_engine`. Klucz tworzy pierwsze `gcloud compute ssh`.
+- `manager.yml` łączy się przez SSH tunelem IAP (`ProxyCommand` z `gcloud compute start-iap-tunnel`).
+  Maszyna ma włączony OS Login: o dostępie decyduje IAM, a nazwa użytkownika pochodzi z profilu OS Login
+  (`gcloud compute os-login describe-profile`). Lokalnie ustawia ją zmienna `WAZUH_SSH_USER`.
 
 ## Użycie
 
@@ -346,6 +347,21 @@ sudo rm /var/log/containers/wazuhtest_inkwell_test.log
 ```
 
 Wszystkie alerty własnych reguł w panelu: `rule.groups:inkwell`.
+
+## Wdrożenie automatyczne (CD)
+
+Po merge'u do `main` workflow [`deploy.yml`](.github/workflows/deploy.yml) uruchamia `manager.yml`,
+ale dopiero po zatwierdzeniu w GitHubie (środowisko `wazuh`, Actions → „Review deployments”).
+`infra.yml` zostaje ręczne, bo wymagałby uprawnień do sieci i maszyn.
+
+- **Bez kluczy w sekretach:** GitHub loguje się do GCP przez Workload Identity Federation. GCP przyjmuje
+  token tylko z tego repo i tylko z zadania w środowisku `wazuh` (warunek dostawcy `github`).
+- **Konto `github-deploy`** ma tylko: tunel IAP, odczyt maszyn i SSH z sudo przez OS Login na maszynie `wazuh`.
+- **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
+- **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
+
+Maszyna działa bez konta serwisowego (`--no-service-account`), bo Wazuh nie korzysta z API Google.
+Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
 
 ## Odtworzenie od zera
 

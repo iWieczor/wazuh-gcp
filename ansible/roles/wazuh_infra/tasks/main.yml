@@ -62,6 +62,9 @@
     --boot-disk-size={{ wazuh_disk_size_gb }}GB
     --boot-disk-type=pd-balanced
     --tags=wazuh
+    --metadata=enable-oslogin=TRUE
+    --no-service-account
+    --no-scopes
   when: wazuh_vm.stdout | length == 0
   changed_when: true
 
