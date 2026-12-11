@@ -1,9 +1,10 @@
 # wazuh-gcp
 
 Serwer [Wazuh](https://wazuh.com) (SIEM/XDR) w osobnym projekcie Google Cloud, monitorujący klaster k3s
-aplikacji [Inkwell](https://github.com/mariuszderda/inkwell-app). Cała infrastruktura i konfiguracja
-serwera są opisane w Ansible: od pustego projektu do działającego Wazuha z agentami i własnymi regułami
-jednym poleceniem, w około 10 minut. Dekodery i reguły są sprawdzane automatycznymi testami w GitHub Actions
+aplikacji [Inkwell](https://github.com/mariuszderda/inkwell-app). Infrastruktura GCP (sieć, maszyna,
+konta serwisowe, IAM, Workload Identity Federation, API) jest opisana w OpenTofu, a konfiguracja serwera
+w Ansible. Zmiany infrastruktury przechodzą przez PR z `tofu plan` w komentarzu i są stosowane po merge'u,
+po ręcznym zatwierdzeniu. Dekodery i reguły są sprawdzane automatycznymi testami w GitHub Actions
 na tymczasowym managerze Wazuha, zanim trafią na serwer.
 
 ## Architektura
@@ -173,21 +174,23 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 ## Struktura repozytorium
 
 ```
+tofu/
+  versions.tf                    wersje OpenTofu i providera google, stan w GCS
+  .terraform.lock.hcl            dokładne wersje i sumy kontrolne providerów (w gicie)
+  main.tf                        sieć, podsieć, firewall, maszyna Wazuha, peering
+  iam.tf                         konta github-deploy, tofu-plan, tofu-apply, pule WIF, role IAM
+  services.tf                    wymagane API projektu
+  outputs.tf                     dostawcy WIF i konta dla workflowów
 ansible/
   ansible.cfg
-  requirements.yml               kolekcja google.cloud 1.10.2
   inventory/
     hosts.yml                    serwer "wazuh" (SSH przez IAP)
-    group_vars/all/main.yml      parametry projektu: sieć, maszyna, wersja Wazuha
+    group_vars/all/main.yml      projekt, strefa, wersja Wazuha
     group_vars/all/vault.yml     sekrety (zaszyfrowane)
     group_vars/wazuh_managers/   ustawienia połączenia SSH przez tunel IAP
   playbooks/
-    infra.yml                    sieć, podsieć, firewall, maszyna, peering   (localhost → API GCP)
     manager.yml                  swap, instalacja, konfiguracja Wazuha       (SSH przez IAP)
-    site.yml                     infra.yml + manager.yml
-    teardown.yml                 usunięcie wszystkiego (z potwierdzeniem)
   roles/
-    wazuh_infra/
     wazuh_manager/
 wazuh/
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
@@ -198,19 +201,40 @@ scripts/
   test_rules.py                  uruchamia testy przez wazuh-logtest i sprawdza pokrycie
 .github/workflows/
   rules.yml                      CI: instaluje managera Wazuha 4.14 i uruchamia testy
+  ansible.yml                    CI: składnia playbooków i ansible-lint
+  tofu.yml                       PR: plan w komentarzu; main: plan → zatwierdzenie → apply
+  deploy.yml                     main: testy → zatwierdzenie → manager.yml
 ```
 
 ## Wymagania
 
 - konto Google z dostępem do projektu `wazuh-lab-516914` i zalogowany `gcloud`,
+- OpenTofu 1.13 (ta sama wersja co w `tofu.yml`),
 - Python 3 i Ansible (`ansible-core`),
 - hasło do Ansible Vault tego repo (od właściciela, przez menedżer haseł).
 
 ## Przygotowanie (raz)
 
+### OpenTofu
+
+Provider Google bierze token z konta zalogowanego w `gcloud` (a nie z `application-default`, które w repo
+Inkwell jest ustawione na konto serwisowe `ansible`). Token żyje godzinę, więc alias pobiera świeży
+przy każdym wywołaniu. Do `~/.bashrc`:
+
+```bash
+alias tofu='GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token) tofu'
+```
+
+```bash
+cd tofu
+tofu init
+tofu plan     # oczekiwane: No changes
+```
+
+### Ansible
+
 ```bash
 cd ansible
-ansible-galaxy collection install -r requirements.yml -p ./collections
 
 # hasło do Vaulta
 read -rsp "Hasło Vaulta wazuh-gcp: " P; echo
@@ -227,23 +251,38 @@ repozytorium Inkwell. Edycja: `EDITOR=nano ansible-vault edit inventory/group_va
 
 ### Logowanie do GCP
 
-- `infra.yml` używa tokenu z `gcloud auth print-access-token`, czyli konta zalogowanego w `gcloud`.
-  Dzięki temu nie koliduje z `application-default`, które w repo Inkwell jest ustawione na konto serwisowe `ansible`.
+- OpenTofu lokalnie: token konta zalogowanego w `gcloud` (alias wyżej). W CI: konta `tofu-plan` i `tofu-apply`
+  przez Workload Identity Federation (sekcja „Wdrożenie automatyczne”).
 - `manager.yml` łączy się przez SSH tunelem IAP (`ProxyCommand` z `gcloud compute start-iap-tunnel`).
   Maszyna ma włączony OS Login: o dostępie decyduje IAM, a nazwa użytkownika pochodzi z profilu OS Login
   (`gcloud compute os-login describe-profile`). Lokalnie ustawia ją zmienna `WAZUH_SSH_USER`.
 
 ## Użycie
 
-Zawsze z katalogu `ansible`:
+### Zmiana infrastruktury (OpenTofu)
+
+1. Na nowej gałęzi zmieniasz pliki w `tofu/`, lokalnie `tofu fmt` i `tofu plan`.
+2. Push i PR: workflow `tofu.yml` sprawdza formatowanie i składnię, a `tofu plan` (konto tylko do odczytu)
+   trafia do PR-a jako komentarz. Przegląd planu to część review.
+3. Merge do `main`: workflow liczy plan jeszcze raz. Jeśli są zmiany, zadanie `apply` czeka na zatwierdzenie
+   w środowisku `infra` (Actions → „Review deployments”). Plan do przeczytania jest w podsumowaniu przebiegu.
+   Zatwierdzenie stosuje **dokładnie ten plan** (plik `tfplan`); gdy stan zmienił się w międzyczasie, apply odmawia.
+4. Plan bez zmian (np. sam komentarz w `.tf`) = zadanie `apply` pominięte, nic do zatwierdzania.
+
+Lokalny `tofu apply` jest możliwy (konto Owner), ale tylko awaryjnie: omija review i nie zostawia śladu w Actions.
+
+Wykrywanie zmian zrobionych poza kodem (konsola, `gcloud`): `tofu plan -refresh-only`.
+
+### Konfiguracja serwera (Ansible)
+
+Z katalogu `ansible`:
 
 ```bash
-ansible-playbook playbooks/site.yml       # wszystko
-ansible-playbook playbooks/infra.yml      # tylko infrastruktura GCP
-ansible-playbook playbooks/manager.yml    # tylko serwer i konfiguracja Wazuha
+ansible-playbook playbooks/manager.yml    # swap, instalacja, konfiguracja Wazuha
 ```
 
-Playbooki są idempotentne: drugie uruchomienie z rzędu daje `changed=0`.
+Playbook jest idempotentny: drugie uruchomienie z rzędu daje `changed=0`.
+Po merge'u zmian w `ansible/` lub `wazuh/` uruchamia go `deploy.yml` (sekcja „Wdrożenie automatyczne”).
 
 ### Zmiana reguł, dekoderów lub konfiguracji agentów
 
@@ -251,8 +290,8 @@ Playbooki są idempotentne: drugie uruchomienie z rzędu daje `changed=0`.
    w formacie, w jakim agent wysyła je do managera.
 2. Na nowej gałęzi dopisujesz przypadki testowe do `wazuh/tests/rules.yml` i edytujesz plik w `wazuh/`.
 3. Push i PR: GitHub Actions uruchamia testy na tymczasowym managerze. Produkcyjny serwer nie jest dotykany.
-4. Gdy CI jest zielone: merge i `ansible-playbook playbooks/manager.yml`. Po zmianie dekoderów potrzebny jest
-   restart managera (robi go handler).
+4. Gdy CI jest zielone: merge. `deploy.yml` wdroży zmiany po zatwierdzeniu w środowisku `wazuh`.
+   Po zmianie dekoderów potrzebny jest restart managera (robi go handler).
 5. Reguły korelujące między agentami (`<global_frequency />`) sprawdzasz dodatkowo na prawdziwych logach
    (sekcja „Test reguły”), bo logtest tego nie potrafi.
 
@@ -303,6 +342,8 @@ Sam skrypt da się sprawdzić bez Wazuha, podstawiając atrapę logtestu:
 
 Drugi workflow, [`ansible.yml`](.github/workflows/ansible.yml), sprawdza składnię playbooków i uruchamia `ansible-lint`.
 Oba checki (`rules` i `ansible`) są wymagane: czerwone CI blokuje merge do `main`.
+Check `plan` z `tofu.yml` nie jest wymagany: workflow ma filtr `paths` i nie uruchamia się w PR-ach
+bez zmian w `tofu/`, a wymagany check, który się nie uruchomił, zablokowałby taki PR na stałe.
 
 ### Panel
 
@@ -350,39 +391,84 @@ Wszystkie alerty własnych reguł w panelu: `rule.groups:inkwell`.
 
 ## Wdrożenie automatyczne (CD)
 
-Po merge'u do `main` workflow [`deploy.yml`](.github/workflows/deploy.yml) uruchamia testy Ansible i reguł,
-a po ich sukcesie `manager.yml`, ale dopiero po zatwierdzeniu w GitHubie (środowisko `wazuh`, Actions → „Review deployments”).
-`infra.yml` zostaje ręczne, bo wymagałby uprawnień do sieci i maszyn.
+Dwa niezależne workflowy, każdy z własnym środowiskiem, kontem i pulą Workload Identity Federation:
 
-- **Bez kluczy w sekretach:** GitHub loguje się do GCP przez Workload Identity Federation. GCP przyjmuje
-  token tylko z tego repo i tylko z zadania w środowisku `wazuh` (warunek dostawcy `github`).
-- **Konto `github-deploy`** ma tylko: tunel IAP, odczyt maszyn i SSH z sudo przez OS Login na maszynie `wazuh`.
+| Workflow | Kiedy | Konto GCP | Pula WIF: warunek | Środowisko |
+|---|---|---|---|---|
+| `tofu.yml`, zadanie `plan` | każdy PR i push do `main` ze zmianami w `tofu/` | `tofu-plan` (tylko odczyt) | `github-plan`: PR albo push do `main` | brak |
+| `tofu.yml`, zadanie `apply` | push do `main`, gdy plan ma zmiany | `tofu-apply` | `github-apply`: `main` + środowisko `infra` | `infra` |
+| `deploy.yml` | push do `main` ze zmianami w `ansible/` lub `wazuh/` | `github-deploy` | `github`: `main` + środowisko `wazuh` | `wazuh` |
+
+- **Bez kluczy w sekretach:** GitHub loguje się do GCP tokenem OIDC wymienianym przez WIF.
+  Plików z kluczami kont serwisowych nie ma.
+- **Osobna pula dla każdego konta.** Uprawnienie `workloadIdentityUser` jest nadane na całą pulę
+  (`principalSet://.../workloadIdentityPools/<pula>/attribute.repository/...`), a nie na dostawcę.
+  Drugi dostawca z luźniejszym warunkiem w tej samej puli dałby tokenom z PR-ów dostęp do kont z `main`.
+- **Zatwierdzanie:** środowiska `infra` i `wazuh` wymagają zatwierdzenia, są dostępne tylko z `main`
+  i nie pozwalają adminom pominąć zatwierdzenia. Warunek `ref=='refs/heads/main'` w WIF to druga warstwa
+  po stronie GCP.
+- **PR-y z forków** nie dostają tokenu OIDC, więc nie logują się do GCP. Workflow używa `pull_request`,
+  nigdy `pull_request_target`.
+- **Konto `tofu-plan`:** `viewer`, `iam.securityReviewer` i odczyt obiektów w buckecie stanu.
+  Plan w CI działa z `-lock=false`, bo blokada wymaga zapisu.
+- **Konto `tofu-apply`** zarządza IAM (`resourcemanager.projectIamAdmin`), więc w praktyce może wszystko.
+  Chronią je warunek WIF, środowisko `infra` z zatwierdzeniem i akcje przypięte po SHA w `tofu.yml`.
+- **Konto `github-deploy`** ma tylko: tunel IAP, odczyt maszyn i SSH z sudo przez OS Login,
+  nadane **na maszynie** `wazuh` (zasób zależny od maszyny, odtwarzany razem z nią).
 - **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
 - **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
+- **Publiczne repo, więc publiczne plany.** Komentarze, podsumowania przebiegów i artefakt `tfplan` (1 dzień)
+    może zobaczyć każdy zalogowany użytkownik GitHuba. Tekst planu maskuje wartości `sensitive`, ale plik
+    `tfplan` zawiera stan w jawnej postaci. Dlatego w kodzie OpenTofu nie ma sekretów. Gdyby kiedyś były
+    potrzebne: atrybuty write-only (`*_wo`, nie trafiają do stanu ani planu) albo szyfrowanie planu
+    (sekcja „Dalsze kroki”).
 
-Maszyna działa bez konta serwisowego (`--no-service-account`), bo Wazuh nie korzysta z API Google.
+Maszyna działa bez konta serwisowego (brak bloku `service_account` w `tofu/main.tf`), bo Wazuh nie korzysta z API Google.
 Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
 
-## Odtworzenie od zera
+## Odbudowa
 
-```bash
-ansible-playbook playbooks/teardown.yml   # pyta o potwierdzenie (wpisz USUN)
-ansible-playbook playbooks/site.yml
-```
+### Ochrona przed usunięciem
 
-`teardown.yml` usuwa maszynę z dyskiem, peering, wszystkie reguły firewalla w sieci, podsieć i sieć,
-w kolejności wymaganej przez GCP. Nie rusza projektu Inkwell. **Historia alertów przepada.**
+Maszyna Wazuha (z historią alertów na dysku) ma dwie warstwy ochrony:
+- `lifecycle { prevent_destroy = true }`: każdy plan, który usuwa lub odtwarza maszynę, kończy się błędem,
+- `deletion_protection = true`: API Google odmawia usunięcia z dowolnego narzędzia (konsola, `gcloud`, OpenTofu).
 
-Wynik testu (8.12.2026):
+Obraz systemu jest w `ignore_changes`: nowy obraz w rodzinie `ubuntu-2404-lts-amd64` nie powoduje odtworzenia maszyny.
 
-| Etap | Czas / wynik |
-|---|---|
-| `teardown.yml` | 2 min 20 s |
-| `site.yml` od pustego projektu do działającego Wazuha | 10 min 43 s |
-| ponowna rejestracja agentów | automatycznie: agenty wróciły jako `Active` z nowymi ID, bez ręcznych kroków |
-| peering `to-wazuh` po stronie Inkwell | wrócił do `ACTIVE` sam |
+### Odbudowa maszyny
 
-Po odbudowie instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
+**Historia alertów przepada.**
+
+1. PR: w `tofu/main.tf` `deletion_protection = false` i `prevent_destroy = false`. Merge i zatwierdzenie apply.
+2. Lokalnie: `tofu apply -replace=google_compute_instance.wazuh`. OpenTofu tworzy maszynę od nowa
+   i w tym samym przebiegu nadaje rolę `osAdminLogin` kontu `github-deploy` (zależy od maszyny).
+3. `ansible-playbook playbooks/manager.yml`.
+4. PR przywracający obie ochrony.
+
+Agenty rejestrują się same (blok `<force>` w `ossec.conf`). Instalator generuje nowe hasło `admin`
+i nowy certyfikat panelu.
+
+### Od pustego projektu
+
+1. Bucket na stan (jedyny zasób tworzony ręcznie: nie może przechowywać stanu, który nim zarządza):
+   ```bash
+   gcloud storage buckets create gs://wazuh-lab-516914-tfstate --project=wazuh-lab-516914 \
+     --location=europe-central2 --uniform-bucket-level-access --public-access-prevention
+   gcloud storage buckets update gs://wazuh-lab-516914-tfstate --versioning
+   ```
+2. `cd tofu && tofu init && tofu apply` lokalnie (konto Owner: kont `tofu-plan` i `tofu-apply` jeszcze nie ma).
+3. GitHub: środowiska `infra` i `wazuh` (zatwierdzanie, tylko `main`, bez pomijania przez adminów),
+   sekret `ANSIBLE_VAULT_PASSWORD` w środowisku `wazuh`.
+4. `ansible-playbook playbooks/manager.yml`.
+5. Po stronie Inkwell peering `to-wazuh` wraca do `ACTIVE` sam.
+
+**Nie usuwaj całości przez `tofu destroy`.** Usunięta pula WIF blokuje swoje ID przez 30 dni,
+więc ponowne `apply` z tymi samymi nazwami pul się nie uda.
+
+Pełna odbudowa po przejściu na OpenTofu nie była jeszcze testowana. Wynik z Ansible (8.12.2026):
+usunięcie 2 min 20 s, od pustego projektu do działającego Wazuha 10 min 43 s, agenty wróciły jako `Active`
+bez ręcznych kroków.
 
 ## Bezpieczeństwo: decyzje
 
@@ -391,8 +477,12 @@ Po odbudowie instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
 - **Agenty tylko z sieci klastra** (`10.10.0.0/24`, przez peering), z hasłem rejestracji.
 - **Hasła nie trafiają do logów**: zadania z sekretami mają `no_log: true`.
 - **Treść plików k3s nie opuszcza węzłów** (`report_changes="no"`).
-- **Maszyna i peering są tworzone przez `gcloud` tylko wtedy, gdy ich brakuje.** Ansible nie modyfikuje
-  działającego serwera; zmiana typu maszyny lub dysku to świadoma, ręczna decyzja.
+- **Infrastruktura tylko przez kod i review.** Zmiany poza kodem wychodzą w `tofu plan` jako dryf.
+  Zmiana typu maszyny wymagałaby jawnego `allow_stopping_for_update`, więc literówka nie wyłączy serwera.
+- **Uprawnienia nadawane możliwie nisko:** `osAdminLogin` na maszynie, nie w projekcie;
+  dostęp kont CI do stanu na buckecie, nie w projekcie. Wyłącznie zasoby `_member` (bez `_binding`/`_policy`),
+  więc kod nie usuwa uprawnień, którymi nie zarządza.
+- **API z `disable_on_destroy = false`:** usunięcie wpisu z `services.tf` nie wyłącza usługi w projekcie.
 - Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na cały internet).
 
 ## Retencja alertów
@@ -432,6 +522,8 @@ przerwie część z nich przepada.
 
 ## Dalsze kroki
 
+- szyfrowanie planu w OpenTofu (`TF_ENCRYPTION`, cel `plan`, klucz w Cloud KMS dostępny tylko dla
+    `tofu-plan` i `tofu-apply`), żeby artefakt `tfplan` w publicznym repo był bezużyteczny bez klucza,
 - password spraying (różne loginy z jednego IP, T1110.003): reguła z `<same_srcip />`, `<different_srcuser />`
   i `<global_frequency />`. Uwagi z analizy `src/analysisd/eventinfo.c`: `different_srcuser` liczy wcześniejsze
   zdarzenia z loginem **innym niż bieżące**, a nie liczbę różnych loginów; nowa reguła musi mieć poziom 11,
@@ -441,5 +533,11 @@ przerwie część z nich przepada.
   są już zbierane, brakuje reguł,
 - automatyczne blokowanie IP po 100116 (active response, skrypt `firewall-drop`). Do przemyślenia: blokować
   na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
+- Cloud NAT zamiast efemerycznego publicznego IP maszyny (dziś firewall nie wpuszcza na nie ruchu,
+  ale bez publicznego adresu maszyny nie da się w ogóle zaadresować z internetu),
+- odebranie roli `editor` domyślnemu kontu Compute Engine, z którego nic nie korzysta
+  (`google_project_default_service_accounts`),
+- akcje w `deploy.yml` i `ansible.yml` przypięte po SHA (jak w `tofu.yml`), Dependabot dla `github-actions`,
+- lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,

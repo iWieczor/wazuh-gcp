@@ -1,6 +1,3 @@
-# kolekcje Ansible instalowane lokalnie (ansible-galaxy ... -p ./collections)
-ansible/collections/
-
 # sekrety i artefakty instalatora Wazuha
 wazuh-install-files.tar
 *.pem
@@ -13,3 +10,12 @@ wazuh-install-files.tar
 *.iml
 
 __pycache__/
+
+# OpenTofu
+tofu/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tofu/tfplan
+tofu/plan.txt
+tofu/plan.md
