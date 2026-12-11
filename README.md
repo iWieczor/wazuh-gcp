@@ -417,6 +417,11 @@ Dwa niezależne workflowy, każdy z własnym środowiskiem, kontem i pulą Workl
   nadane **na maszynie** `wazuh` (zasób zależny od maszyny, odtwarzany razem z nią).
 - **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
 - **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
+- **Publiczne repo, więc publiczne plany.** Komentarze, podsumowania przebiegów i artefakt `tfplan` (1 dzień)
+    może zobaczyć każdy zalogowany użytkownik GitHuba. Tekst planu maskuje wartości `sensitive`, ale plik
+    `tfplan` zawiera stan w jawnej postaci. Dlatego w kodzie OpenTofu nie ma sekretów. Gdyby kiedyś były
+    potrzebne: atrybuty write-only (`*_wo`, nie trafiają do stanu ani planu) albo szyfrowanie planu
+    (sekcja „Dalsze kroki”).
 
 Maszyna działa bez konta serwisowego (brak bloku `service_account` w `tofu/main.tf`), bo Wazuh nie korzysta z API Google.
 Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
@@ -517,6 +522,8 @@ przerwie część z nich przepada.
 
 ## Dalsze kroki
 
+- szyfrowanie planu w OpenTofu (`TF_ENCRYPTION`, cel `plan`, klucz w Cloud KMS dostępny tylko dla
+    `tofu-plan` i `tofu-apply`), żeby artefakt `tfplan` w publicznym repo był bezużyteczny bez klucza,
 - password spraying (różne loginy z jednego IP, T1110.003): reguła z `<same_srcip />`, `<different_srcuser />`
   i `<global_frequency />`. Uwagi z analizy `src/analysisd/eventinfo.c`: `different_srcuser` liczy wcześniejsze
   zdarzenia z loginem **innym niż bieżące**, a nie liczbę różnych loginów; nowa reguła musi mieć poziom 11,

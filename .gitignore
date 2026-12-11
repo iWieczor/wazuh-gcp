@@ -16,3 +16,6 @@ tofu/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfplan
+tofu/tfplan
+tofu/plan.txt
+tofu/plan.md
