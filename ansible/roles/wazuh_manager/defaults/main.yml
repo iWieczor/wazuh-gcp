@@ -14,3 +14,28 @@ wazuh_force_block: |-
         <after_registration_time>0</after_registration_time>
         <key_mismatch>yes</key_mismatch>
       </force>
+
+# Retencja alertów (indeksy wazuh-alerts-* i pliki w logs/alerts, logs/archives)
+wazuh_alerts_retention_days: 30
+
+wazuh_indexer_url: https://127.0.0.1:9200   # certyfikat indexera jest wystawiony na 127.0.0.1, nie localhost
+wazuh_indexer_certs: /etc/wazuh-indexer/certs
+wazuh_ism_policy_id: wazuh-alerts-retention
+wazuh_ism_policy:
+  policy:
+    description: "Usuwa indeksy alertów Wazuha starsze niż {{ wazuh_alerts_retention_days }} dni"
+    default_state: hot
+    states:
+      - name: hot
+        actions: []
+        transitions:
+          - state_name: delete
+            conditions:
+              min_index_age: "{{ wazuh_alerts_retention_days }}d"
+      - name: delete
+        actions:
+          - delete: {}
+        transitions: []
+    ism_template:
+      - index_patterns: ["wazuh-alerts-*"]
+        priority: 100

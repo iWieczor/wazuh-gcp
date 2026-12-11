@@ -157,3 +157,6 @@
     name: wazuh-manager
     state: started
     enabled: true
+
+- name: Retencja alertów
+  ansible.builtin.import_tasks: retention.yml

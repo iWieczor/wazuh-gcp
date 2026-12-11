@@ -1,0 +1,80 @@
+# --- retencja alertów ---
+# Indexer: polityka ISM usuwa indeksy wazuh-alerts-* starsze niż N dni.
+# Indeksy wazuh-states-* (inwentarz, podatności) to bieżący stan, nie historia: bez retencji.
+# API indexera przez certyfikat administratora z instalatora, bez hasła admin.
+
+- name: Polityka retencji w indexerze (odczyt)
+  ansible.builtin.uri:
+    url: "{{ wazuh_indexer_url }}/_plugins/_ism/policies/{{ wazuh_ism_policy_id }}"
+    ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+    client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+    client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+    status_code: [200, 404]
+  register: wazuh_ism_current
+  # świeża instalacja: indexer może jeszcze wstawać
+  retries: 10
+  delay: 15
+  until: wazuh_ism_current.status in [200, 404]
+
+# Zmianę wykrywamy po opisie, który zawiera liczbę dni. Całej polityki nie da się
+# porównać, bo indexer dopisuje do niej własne pola (np. retry w akcjach).
+- name: Polityka retencji w indexerze (utworzenie lub zmiana)
+  ansible.builtin.uri:
+    url: >-
+      {{ wazuh_indexer_url }}/_plugins/_ism/policies/{{ wazuh_ism_policy_id }}{{
+      '' if wazuh_ism_current.status == 404 else
+      '?if_seq_no=' ~ wazuh_ism_current.json._seq_no ~ '&if_primary_term=' ~ wazuh_ism_current.json._primary_term }}
+    method: PUT
+    ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+    client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+    client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+    body_format: json
+    body: "{{ wazuh_ism_policy }}"
+    status_code: [200, 201]
+  when: >-
+    wazuh_ism_current.status == 404 or
+    wazuh_ism_current.json.policy.description != wazuh_ism_policy.policy.description
+  register: wazuh_ism_put
+  changed_when: true
+
+# ism_template obejmuje tylko indeksy tworzone od teraz; istniejące dopinamy ręcznie.
+# Indeksy, które już mają politykę, API zwraca w failed_indices: to nie jest błąd.
+- name: Retencja dla istniejących indeksów alertów
+  ansible.builtin.uri:
+    url: "{{ wazuh_indexer_url }}/_plugins/_ism/add/wazuh-alerts-*"
+    method: POST
+    ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+    client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+    client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+    body_format: json
+    body:
+      policy_id: "{{ wazuh_ism_policy_id }}"
+  register: wazuh_ism_add
+  changed_when: wazuh_ism_add.json.updated_indices | int > 0
+
+# Indeksy pod starą wersją polityki nie przechodzą same na nową.
+- name: Nowa wersja polityki dla indeksów już nią objętych
+  ansible.builtin.uri:
+    url: "{{ wazuh_indexer_url }}/_plugins/_ism/change_policy/wazuh-alerts-*"
+    method: POST
+    ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+    client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+    client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+    body_format: json
+    body:
+      policy_id: "{{ wazuh_ism_policy_id }}"
+  when: wazuh_ism_put is changed and wazuh_ism_current.status == 200
+  changed_when: true
+
+# Manager: pliki alertów (logs/alerts/RRRR/Mie/...) i archiwów nie są usuwane przez Wazuha.
+# -mindepth 2: bieżące alerts.json / alerts.log leżą na pierwszym poziomie i zostają.
+- name: Usuwanie starych plików z alertami (codziennie o 03:17)
+  ansible.builtin.cron:
+    name: wazuh-alerts-retention
+    minute: "17"
+    hour: "3"
+    user: root
+    job: >-
+      find /var/ossec/logs/alerts /var/ossec/logs/archives -mindepth 2 -type f
+      -mtime +{{ wazuh_alerts_retention_days }} -delete;
+      find /var/ossec/logs/alerts /var/ossec/logs/archives -mindepth 1 -type d -empty -delete
