@@ -1,8 +1,8 @@
 locals {
   project     = "wazuh-lab-516914"
   region      = "europe-central2"
-  agents_cidr = "10.10.0.0/24"     # podsieć klastra Inkwell
-  iap_cidr    = "35.235.240.0/20"  # stały zakres tunelu IAP Google
+  agents_cidr = "10.10.0.0/24"    # podsieć klastra Inkwell
+  iap_cidr    = "35.235.240.0/20" # stały zakres tunelu IAP Google
 }
 
 resource "google_compute_network" "wazuh" {
@@ -44,10 +44,11 @@ resource "google_compute_firewall" "iap" {
 }
 
 resource "google_compute_instance" "wazuh" {
-  name         = "wazuh"
-  zone         = "europe-central2-a"
-  machine_type = "e2-custom-4-8192"   # oficjalne minimum all-in-one
-  tags         = ["wazuh"]            # na ten tag celują reguły firewalla
+  name                = "wazuh"
+  zone                = "europe-central2-a"
+  machine_type        = "e2-custom-4-8192" # oficjalne minimum all-in-one
+  tags                = ["wazuh"]          # na ten tag celują reguły firewalla
+  deletion_protection = true               # NOWE: GCP odmówi usunięcia (konsola, gcloud, tofu)
 
   boot_disk {
     auto_delete = true
@@ -61,7 +62,7 @@ resource "google_compute_instance" "wazuh" {
   network_interface {
     subnetwork = google_compute_subnetwork.wazuh.id
     network_ip = "10.20.0.10"
-    access_config {}   # efemeryczny publiczny adres; usuń tę linię, jeśli w 4a accessConfigs jest puste
+    access_config {} # efemeryczny publiczny adres; usuń tę linię, jeśli w 4a accessConfigs jest puste
   }
 
   metadata = {
