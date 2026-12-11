@@ -269,7 +269,7 @@ Zabezpieczenia przed zepsuciem działającego serwera:
 
 ### Automatyczne testy reguł
 
-Workflow rules.yml uruchamia się przy każdym PR-ze, pushu do main oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z gałęzi 4.14
+Workflow rules.yml uruchamia się przy każdym PR-ze, przed każdym wdrożeniem oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z gałęzi 4.14
 (tej samej co na serwerze; bez indexera i panelu), wgrywa nasze pliki, sprawdza je `wazuh-analysisd -t`,
 uruchamia managera i testy. Sprawdza też agent.conf przez verify-agent-conf.
 
@@ -350,8 +350,8 @@ Wszystkie alerty własnych reguł w panelu: `rule.groups:inkwell`.
 
 ## Wdrożenie automatyczne (CD)
 
-Po merge'u do `main` workflow [`deploy.yml`](.github/workflows/deploy.yml) uruchamia `manager.yml`,
-ale dopiero po zatwierdzeniu w GitHubie (środowisko `wazuh`, Actions → „Review deployments”).
+Po merge'u do `main` workflow [`deploy.yml`](.github/workflows/deploy.yml) uruchamia testy Ansible i reguł,
+a po ich sukcesie `manager.yml`, ale dopiero po zatwierdzeniu w GitHubie (środowisko `wazuh`, Actions → „Review deployments”).
 `infra.yml` zostaje ręczne, bo wymagałby uprawnień do sieci i maszyn.
 
 - **Bez kluczy w sekretach:** GitHub loguje się do GCP przez Workload Identity Federation. GCP przyjmuje
