@@ -43,10 +43,18 @@ resource "google_project_iam_member" "github_deploy" {
   for_each = toset([
     "roles/iap.tunnelResourceAccessor", # tunel IAP do maszyny
     "roles/compute.viewer",             # gcloud musi znaleźć maszynę, żeby zestawić tunel
-    "roles/compute.osAdminLogin",       # TYMCZASOWO: w następnym kroku przeniesiemy na maszynę
   ])
 
   project = local.project
   role    = each.value
   member  = google_service_account.github_deploy.member
+}
+
+# SSH z sudo przez OS Login: tylko na maszynie Wazuha, nie w całym projekcie.
+# Zależy od maszyny, więc po jej odtworzeniu OpenTofu nada rolę ponownie.
+resource "google_compute_instance_iam_member" "github_deploy_os_admin" {
+  instance_name = google_compute_instance.wazuh.name
+  zone          = google_compute_instance.wazuh.zone
+  role          = "roles/compute.osAdminLogin"
+  member        = google_service_account.github_deploy.member
 }
