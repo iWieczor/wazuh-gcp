@@ -13,3 +13,9 @@ wazuh-install-files.tar
 *.iml
 
 __pycache__/
+
+# OpenTofu
+tofu/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
