@@ -1,5 +1,3 @@
 profile: basic
-exclude_paths:
-  - collections/
 skip_list:
   - var-naming[no-role-prefix]
