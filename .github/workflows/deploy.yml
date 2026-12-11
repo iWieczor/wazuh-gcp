@@ -21,7 +21,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ansible:
+    uses: ./.github/workflows/ansible.yml
+
+  rules:
+    uses: ./.github/workflows/rules.yml
+
   deploy:
+    needs: [ansible, rules]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: wazuh
@@ -52,9 +59,12 @@ jobs:
         env:
           VAULT_PASS: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
         run: |
+          [ -n "$VAULT_PASS" ] || { echo "::error::Brak sekretu ANSIBLE_VAULT_PASSWORD w środowisku wazuh"; exit 1; }
           mkdir -p ~/.ansible
           printf '%s' "$VAULT_PASS" > ~/.ansible/vault_pass_wazuh
           chmod 600 ~/.ansible/vault_pass_wazuh
+          ansible-vault view inventory/group_vars/all/vault.yml > /dev/null \
+            || { echo "::error::Sekret ANSIBLE_VAULT_PASSWORD nie odszyfrowuje vault.yml"; exit 1; }
 
       # Klucz tylko na ten przebieg: OS Login sam go unieważni po 30 minutach.
       - name: Klucz SSH w OS Login

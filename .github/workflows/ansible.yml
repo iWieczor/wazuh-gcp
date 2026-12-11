@@ -1,11 +1,9 @@
 name: Ansible
 
-# Bez filtra "paths": ten check uruchamia się na każdym PR-ze,
-# więc może być wymagany w ochronie gałęzi main.
+# Na PR-ach jako wymagany check; na main wywołuje go deploy.yml przed wdrożeniem.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:

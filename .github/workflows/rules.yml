@@ -1,9 +1,9 @@
 name: Testy reguł Wazuha
 
+# Na PR-ach jako wymagany check; na main wywołuje go deploy.yml przed wdrożeniem.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
