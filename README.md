@@ -360,8 +360,8 @@ ale dopiero po zatwierdzeniu w GitHubie (środowisko `wazuh`, Actions → „Rev
 - **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
 - **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
 
-Ograniczenie: maszyna działa z domyślnym kontem Compute Engine, które ma rolę `editor` w projekcie.
-Lepiej byłoby dać jej własne konto bez uprawnień.
+Maszyna działa bez konta serwisowego (`--no-service-account`), bo Wazuh nie korzysta z API Google.
+Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
 
 ## Odtworzenie od zera
 
