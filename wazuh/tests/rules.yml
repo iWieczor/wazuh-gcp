@@ -373,10 +373,10 @@
   level: 0
   decoder: ossec
 
-- name: partycja snapa (/dev/loop) jest zawsze pełna, nasza reguła jej nie łapie
+- name: partycja snapa (/dev/loop) jest zawsze pełna, wbudowana 536 ją wycisza
   logs:
     - |-
       ossec: output: 'df -P': /dev/loop0           65536    65536         0     100% /snap/core22/1
-  rule: 531
-  level: 7
+  rule: 536
+  level: 0
   decoder: ossec

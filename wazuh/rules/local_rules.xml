@@ -229,3 +229,18 @@
 </rule>
 
 </group>
+
+        <!-- Zajętość dysku serwera Wazuha. Komendę df -P uruchamia manager co 6 min  -->
+        <!-- (blok "disk" w ossec.conf, rola wazuh_manager). Wbudowana 531 reaguje     -->
+        <!-- dopiero na 100% z poziomem 7; indexer przestaje przyjmować dane przy 95%, -->
+        <!-- a przy 100% manager nie zapisze już alertu. Stąd próg 90% i poziom 12.    -->
+<group name="local,wazuh_server,">
+
+<rule id="100140" level="12" ignore="3600">
+    <if_sid>530</if_sid>
+    <match type="pcre2">^ossec: output: 'df -P': /dev/(?!loop)\S+(\s+\d+){3}\s+(9\d|100)%\s</match>
+    <description>Serwer Wazuha: partycja zajęta w co najmniej 90% (przy 95% indexer przestaje przyjmować alerty)</description>
+    <group>low_diskspace,</group>
+</rule>
+
+</group>
