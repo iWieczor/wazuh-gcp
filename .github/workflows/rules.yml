@@ -3,7 +3,7 @@ name: Testy reguł Wazuha
 # PR: testy pomijane tylko przy zmianach w plikach bez wpływu na reguły (README, tofu/);
 #     wtedy check "rules" (wymagany) i tak kończy się sukcesem. Każda inna zmiana uruchamia testy.
 # deploy.yml (workflow_call), ręcznie i co tydzień: zawsze pełne testy.
-# Co tydzień, bo CI instaluje najnowszy patch 4.14: zmiana po stronie Wazuha wyjdzie bez blokowania PR-ów.
+# Co tydzień: sprawdza, czy przypięta wersja nadal jest dostępna w repozytorium pakietów Wazuha.
 on:
   pull_request:
   workflow_call:
@@ -13,10 +13,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  # Ta sama gałąź co wazuh_install_version w ansible/inventory/group_vars/all/main.yml.
-  WAZUH_VERSION: "4.14"
 
 jobs:
   rules:
@@ -57,6 +53,15 @@ jobs:
         run: |
           echo "PR zmienia tylko pliki bez wpływu na reguły (README, \`tofu/\`): testy pominięte." >> "$GITHUB_STEP_SUMMARY"
 
+      # Jedno źródło wersji dla CI i serwera (Ansible czyta ten sam plik)
+      - name: Wersja Wazuha z wazuh/VERSION
+        if: steps.changes.outputs.rules == 'true'
+        run: |
+          v=$(tr -d '[:space:]' < wazuh/VERSION)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::wazuh/VERSION: oczekiwano X.Y.Z, jest '$v'"; exit 1; }
+          echo "WAZUH_VERSION=$v" >> "$GITHUB_ENV"
+
       - name: Instalacja managera Wazuha
         if: steps.changes.outputs.rules == 'true'
         run: |
@@ -65,7 +70,7 @@ jobs:
           echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" \
             | sudo tee /etc/apt/sources.list.d/wazuh.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq "wazuh-manager=${WAZUH_VERSION}.*" python3-yaml
+          sudo apt-get install -y -qq "wazuh-manager=${WAZUH_VERSION}-*" python3-yaml
           sudo /var/ossec/bin/wazuh-control info
 
       - name: Konfiguracja agentów (agent.conf)

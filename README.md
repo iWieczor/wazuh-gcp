@@ -200,7 +200,7 @@ wazuh/
 scripts/
   test_rules.py                  uruchamia testy przez wazuh-logtest i sprawdza pokrycie
 .github/workflows/
-  rules.yml                      CI: instaluje managera Wazuha 4.14 i uruchamia testy
+  rules.yml                      CI: instaluje managera Wazuha w wersji z wazuh/VERSION i uruchamia testy
   ansible.yml                    CI: składnia playbooków i ansible-lint
   tofu.yml                       PR: plan w komentarzu; main: plan → zatwierdzenie → apply
   deploy.yml                     main: testy → zatwierdzenie → manager.yml
@@ -308,7 +308,7 @@ Zabezpieczenia przed zepsuciem działającego serwera:
 
 ### Automatyczne testy reguł
 
-Workflow rules.yml uruchamia się przy każdym PR-ze, przed każdym wdrożeniem oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z gałęzi 4.14
+Workflow rules.yml uruchamia się przy każdym PR-ze, przed każdym wdrożeniem oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z wersji z wazuh/VERSION
 (tej samej co na serwerze; bez indexera i panelu), wgrywa nasze pliki, sprawdza je `wazuh-analysisd -t`,
 uruchamia managera i testy. Sprawdza też agent.conf przez verify-agent-conf.
 
@@ -546,5 +546,4 @@ przerwie część z nich przepada.
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
-- jedna wersja Wazuha w jednym miejscu (dziś `rules.yml` i `group_vars/all/main.yml`, zsynchronizowane komentarzem),
 - `ossec.conf` jako szablon w roli `wazuh_manager` zamiast poprawek regexami; testy reguł w CI na tym samym pliku,
