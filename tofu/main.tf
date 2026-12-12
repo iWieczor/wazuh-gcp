@@ -1,8 +1,5 @@
 locals {
-  project     = "wazuh-lab-516914"
-  region      = "europe-central2"
-  agents_cidr = "10.10.0.0/24"    # podsieć klastra Inkwell
-  iap_cidr    = "35.235.240.0/20" # stały zakres tunelu IAP Google
+  iap_cidr = "35.235.240.0/20" # stały zakres tunelu IAP Google, ten sam w każdym projekcie
 }
 
 resource "google_compute_network" "wazuh" {
@@ -12,8 +9,8 @@ resource "google_compute_network" "wazuh" {
 
 resource "google_compute_subnetwork" "wazuh" {
   name          = "wazuh-subnet"
-  region        = local.region
-  ip_cidr_range = "10.20.0.0/24"
+  region        = var.region
+  ip_cidr_range = var.wazuh_subnet_cidr
   network       = google_compute_network.wazuh.id
 }
 
@@ -21,7 +18,7 @@ resource "google_compute_firewall" "agents" {
   name          = "wazuh-allow-agents"
   network       = google_compute_network.wazuh.name
   direction     = "INGRESS"
-  source_ranges = [local.agents_cidr]
+  source_ranges = var.agent_cidrs
   target_tags   = ["wazuh"]
 
   allow {
@@ -46,10 +43,10 @@ resource "google_compute_firewall" "iap" {
 
 resource "google_compute_instance" "wazuh" {
   name                = "wazuh"
-  zone                = "europe-central2-a"
+  zone                = var.zone
   machine_type        = "e2-custom-4-8192" # oficjalne minimum all-in-one
   tags                = ["wazuh"]          # na ten tag celują reguły firewalla
-  deletion_protection = true               # NOWE: GCP odmówi usunięcia (konsola, gcloud, tofu)
+  deletion_protection = true               # GCP odmówi usunięcia (konsola, gcloud, tofu)
 
   boot_disk {
     auto_delete = true
@@ -62,8 +59,8 @@ resource "google_compute_instance" "wazuh" {
 
   network_interface {
     subnetwork = google_compute_subnetwork.wazuh.id
-    network_ip = "10.20.0.10"
-    access_config {} # efemeryczny publiczny adres; usuń tę linię, jeśli w 4a accessConfigs jest puste
+    network_ip = var.wazuh_manager_ip
+    access_config {} # efemeryczny publiczny adres: ruch wychodzący (apt, pakiety Wazuha); firewall nie wpuszcza na niego nic
   }
 
   metadata = {
@@ -81,5 +78,5 @@ resource "google_compute_instance" "wazuh" {
 resource "google_compute_network_peering" "to_inkwell" {
   name         = "to-inkwell"
   network      = google_compute_network.wazuh.self_link
-  peer_network = "https://www.googleapis.com/compute/v1/projects/devops-automation-514010/global/networks/inkwell-vpc"
+  peer_network = var.inkwell_network
 }
