@@ -458,6 +458,25 @@ Maszyna Wazuha (z historią alertów na dysku) ma dwie warstwy ochrony:
 
 Obraz systemu jest w `ignore_changes`: nowy obraz w rodzinie `ubuntu-2404-lts-amd64` nie powoduje odtworzenia maszyny.
 
+### Kopie zapasowe (snapshoty)
+
+Dysk maszyny ma codzienny snapshot o 02:00 UTC (`tofu/snapshots.tf`), przechowywany 7 dni
+w regionie maszyny. Krócej niż retencja alertów (30 dni), bo snapshot zawiera te same dane osobowe.
+Snapshoty są przyrostowe: kolejne zajmują tylko zmienione bloki. Zatrzymana maszyna też dostaje
+snapshot (dysk istnieje niezależnie od maszyny).
+
+- `on_source_disk_delete = KEEP_AUTO_SNAPSHOTS`: po usunięciu dysku (np. `-replace`) snapshoty zostają,
+  bo właśnie wtedy są potrzebne. Usuwa się je wtedy ręcznie.
+- Snapshot działającej maszyny jest *crash-consistent* (stan jak po nagłym wyłączeniu prądu).
+  Indexer zwykle się z niego podnosi, ale bez gwarancji.
+- Odtworzenie z snapshotu nie było jeszcze testowane (sekcja „Dalsze kroki”).
+
+Lista snapshotów:
+```bash
+gcloud compute snapshots list --project="$WAZUH_PROJECT" --filter="labels.app=wazuh" \
+  --format="table(name,creationTimestamp,storageBytes)"
+```
+
 ### Odbudowa maszyny
 
 **Historia alertów przepada.**
@@ -612,6 +631,9 @@ przerwie część z nich przepada.
 
 ## Dalsze kroki
 
+- test odtworzenia maszyny ze snapshotu (procedura i czas) oraz `replace_triggered_by`
+  dla `github_deploy_os_admin` w `iam.tf` (po `-replace` nazwa maszyny się nie zmienia,
+  więc rola prawdopodobnie nie zostanie nadana ponownie w tym samym przebiegu),
 - szyfrowanie planu w OpenTofu (`TF_ENCRYPTION`, cel `plan`, klucz w Cloud KMS dostępny tylko dla
     `tofu-plan` i `tofu-apply`), żeby artefakt `tfplan` w publicznym repo był bezużyteczny bez klucza,
 - password spraying (różne loginy z jednego IP, T1110.003): reguła z `<same_srcip />`, `<different_srcuser />`
