@@ -2,6 +2,10 @@ wazuh_swap_size: 4G
 wazuh_agent_groups: []
 wazuh_registration_password: ""
 
+# Powiadomienia na Slacku (pusty adres = integracja wyłączona i usunięta z ossec.conf)
+wazuh_slack_webhook_url: ""
+wazuh_slack_alert_level: 12
+
 # Katalog z konfiguracją Wazuha w tym repo (reguły, agent.conf)
 wazuh_config_dir: "{{ playbook_dir }}/../../wazuh"
 

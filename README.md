@@ -257,8 +257,11 @@ ansible-inventory --graph
 ansible localhost -m debug -a "msg={{ wazuh_registration_password | length }}"   # długość hasła, nie jego treść
 ```
 
-`vault.yml` zawiera `vault_wazuh_registration_password`: to samo hasło rejestracji agentów co w Vaulcie
-repozytorium Inkwell. Edycja: `EDITOR=nano ansible-vault edit inventory/group_vars/all/vault.yml`.
+`vault.yml` zawiera dwa sekrety:
+- `vault_wazuh_registration_password`: to samo hasło rejestracji agentów co w Vaulcie repozytorium Inkwell,
+- `vault_wazuh_slack_webhook_url`: adres webhooka Slacka (sekcja „Powiadomienia”).
+
+Edycja: `EDITOR=nano ansible-vault edit inventory/group_vars/all/vault.yml`.
 
 ### Logowanie do GCP
 
@@ -478,7 +481,7 @@ i nowy certyfikat panelu.
 3. GitHub: środowiska `infra` i `wazuh` (zatwierdzanie, tylko `main`, bez pomijania przez adminów),
    sekret `ANSIBLE_VAULT_PASSWORD` w środowisku `wazuh`, zmienne repozytorium `GCP_PROJECT_ID`
    i `GCP_PROJECT_NUMBER` (sekcja „Przeniesienie do innego projektu”, krok 3).
-4. `ansible-playbook playbooks/manager.yml`.
+4. Aplikacja Slack i webhook (sekcja Powiadomienia), adres w Vaulcie. `ansible-playbook playbooks/manager.yml`.
 5. Po stronie Inkwell peering `to-wazuh` wraca do `ACTIVE` sam.
 
 **Nie usuwaj całości przez `tofu destroy`.** Usunięta pula WIF blokuje swoje ID przez 30 dni,
@@ -537,6 +540,37 @@ a nie zmianą w złym projekcie.
   więc kod nie usuwa uprawnień, którymi nie zarządza.
 - **API z `disable_on_destroy = false`:** usunięcie wpisu z `services.tf` nie wyłącza usługi w projekcie.
 - Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na cały internet).
+
+## Powiadomienia (Slack)
+
+Alerty od poziomu 12 (`wazuh_slack_alert_level`) trafiają na kanał `#wazuh-alerty` przez wbudowaną
+integrację Wazuha (`wazuh-integratord`, skrypt `/var/ossec/integrations/slack`) i Incoming Webhook Slacka.
+Dziś to reguły 100103, 100118, 100121 i 100130. Każdy alert to osobna wiadomość (integracja nie ma limitu
+jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w szum.
+
+- Adres webhooka jest w Vaulcie (`vault_wazuh_slack_webhook_url`). Kto go zna, może pisać na kanał,
+  więc zadanie ma `no_log: true`, a adres nie trafia do logów CI.
+- Blok `<integration>` jest osobną sekcją `<ossec_config>` na końcu `ossec.conf`, zarządzaną przez
+  `blockinfile` (znaczniki `ANSIBLE MANAGED BLOCK: slack`). Pusty adres = blok usuwany z serwera.
+- Aplikacja Slack jest utworzona ręcznie (api.slack.com/apps). Odtworzenie: nowa aplikacja z manifestu
+  poniżej, Incoming Webhooks → Add New Webhook → `#wazuh-alerty`, nowy adres do Vaulta.
+  ```yaml
+  display_information:
+    name: Wazuh
+  oauth_config:
+    scopes:
+      bot:
+        - incoming-webhook
+  ```
+
+Test: plik `/usr/local/bin/k3s-wazuh-test` na k3s-master (reguła 100103) daje dwie wiadomości:
+utworzenie i usunięcie.
+```bash
+gcloud compute ssh k3s-master --tunnel-through-iap --project=devops-automation-514010 \
+  --zone=europe-central2-a --command="sudo touch /usr/local/bin/k3s-wazuh-test"
+gcloud compute ssh k3s-master --tunnel-through-iap --project=devops-automation-514010 \
+  --zone=europe-central2-a --command="sudo rm /usr/local/bin/k3s-wazuh-test"
+```
 
 ## Retencja alertów
 
