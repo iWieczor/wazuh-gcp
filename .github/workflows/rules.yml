@@ -1,7 +1,7 @@
 name: Testy reguł Wazuha
 
-# PR: testy tylko przy zmianach w regułach (wazuh/, scripts/, ten plik); bez zmian kroki są pomijane,
-#     a check "rules" (wymagany) i tak kończy się sukcesem.
+# PR: testy pomijane tylko przy zmianach w plikach bez wpływu na reguły (README, tofu/);
+#     wtedy check "rules" (wymagany) i tak kończy się sukcesem. Każda inna zmiana uruchamia testy.
 # deploy.yml (workflow_call), ręcznie i co tydzień: zawsze pełne testy.
 # Co tydzień, bo CI instaluje najnowszy patch 4.14: zmiana po stronie Wazuha wyjdzie bez blokowania PR-ów.
 on:
@@ -42,7 +42,11 @@ jobs:
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "Zmienione pliki:"
           echo "$files"
-          if echo "$files" | grep -qE '^(wazuh/|scripts/|\.github/workflows/rules\.yml$)'; then
+          # DENYLIST: pomijamy testy TYLKO gdy wszystkie zmienione pliki są na tej liście
+          # (wiemy na pewno, że nie wpływają na reguły). Każdy inny plik, także nowy,
+          # którego tu nie przewidziano, uruchamia testy. Pomyłka kosztuje wtedy kilka minut,
+          # a nie cicho pominięte testy. Nie zamieniaj na listę plików, które uruchamiają testy.
+          if echo "$files" | grep -qvE '^(README\.md|tofu/|\.github/workflows/tofu\.yml$)'; then
             echo "rules=true" >> "$GITHUB_OUTPUT"
           else
             echo "rules=false" >> "$GITHUB_OUTPUT"
@@ -51,7 +55,7 @@ jobs:
       - name: Brak zmian w regułach
         if: steps.changes.outputs.rules != 'true'
         run: |
-          echo "PR nie zmienia \`wazuh/\`, \`scripts/\` ani \`rules.yml\`: testy pominięte." >> "$GITHUB_STEP_SUMMARY"
+          echo "PR zmienia tylko pliki bez wpływu na reguły (README, \`tofu/\`): testy pominięte." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Instalacja managera Wazuha
         if: steps.changes.outputs.rules == 'true'

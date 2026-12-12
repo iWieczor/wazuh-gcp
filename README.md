@@ -317,6 +317,11 @@ Każdy przypadek w [`wazuh/tests/rules.yml`](wazuh/tests/rules.yml) to ciąg log
 z oczekiwanym; wcześniejsze logi budują historię dla reguł korelujących (np. 4 nieudane logowania przed piątym).
 Każda reguła ma też osobny test z jednym logiem.
 
+Testy reguł są pomijane tylko wtedy, gdy PR zmienia wyłącznie pliki, które na pewno nie wpływają na reguły
+(README, `tofu/`). Lista w `rules.yml` celowo wymienia pliki, przy których wolno pominąć testy, a nie te,
+przy których trzeba je uruchomić: nowy, nieprzewidziany plik uruchomi testy, zamiast je po cichu pominąć.
+
+
 ```yaml
 - name: 5 nieudanych logowań z jednego IP, czyli brute-force
   logs:
@@ -541,3 +546,5 @@ przerwie część z nich przepada.
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
+- jedna wersja Wazuha w jednym miejscu (dziś `rules.yml` i `group_vars/all/main.yml`, zsynchronizowane komentarzem),
+- `ossec.conf` jako szablon w roli `wazuh_manager` zamiast poprawek regexami; testy reguł w CI na tym samym pliku,
