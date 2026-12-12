@@ -1,7 +1,3 @@
-locals {
-  github_repo = "iWieczor/wazuh-gcp"
-}
-
 # --- konto, którym GitHub Actions wdraża managera ---
 resource "google_service_account" "github_deploy" {
   account_id   = "github-deploy"
@@ -26,7 +22,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   # Token przyjmowany tylko z tego repo, ze środowiska "wazuh" i z gałęzi main.
   # Ograniczenie gałęzi jest też w ustawieniach środowiska w GitHubie; tu jest drugą warstwą.
   attribute_condition = join(" && ", [
-    "assertion.repository=='${local.github_repo}'",
+    "assertion.repository=='${var.github_repo}'",
     "assertion.environment=='wazuh'",
     "assertion.ref=='refs/heads/main'",
   ])
@@ -40,7 +36,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 resource "google_service_account_iam_member" "github_wif" {
   service_account_id = google_service_account.github_deploy.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${local.github_repo}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}"
 }
 
 # --- role github-deploy w projekcie ---
@@ -50,7 +46,7 @@ resource "google_project_iam_member" "github_deploy" {
     "roles/compute.viewer",             # gcloud musi znaleźć maszynę, żeby zestawić tunel
   ])
 
-  project = local.project
+  project = var.project_id
   role    = each.value
   member  = google_service_account.github_deploy.member
 }
@@ -82,7 +78,7 @@ resource "google_iam_workload_identity_pool_provider" "github_plan" {
   }
   # PR-y z tego repo oraz push do main (plan przed zatwierdzeniem apply)
   attribute_condition = join(" && ", [
-    "assertion.repository=='${local.github_repo}'",
+    "assertion.repository=='${var.github_repo}'",
     "(assertion.event_name=='pull_request' || (assertion.event_name=='push' && assertion.ref=='refs/heads/main'))",
   ])
 
@@ -99,7 +95,7 @@ resource "google_service_account" "tofu_plan" {
 resource "google_service_account_iam_member" "tofu_plan_wif" {
   service_account_id = google_service_account.tofu_plan.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_plan.name}/attribute.repository/${local.github_repo}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_plan.name}/attribute.repository/${var.github_repo}"
 }
 
 resource "google_project_iam_member" "tofu_plan" {
@@ -108,14 +104,14 @@ resource "google_project_iam_member" "tofu_plan" {
     "roles/iam.securityReviewer", # odczyt polityk IAM: plan porównuje role z kodem
   ])
 
-  project = local.project
+  project = var.project_id
   role    = each.value
   member  = google_service_account.tofu_plan.member
 }
 
 # Tylko odczyt stanu. Plan w PR-ze działa z -lock=false, więc zapis (plik blokady) nie jest potrzebny.
 resource "google_storage_bucket_iam_member" "tofu_plan_state" {
-  bucket = "wazuh-lab-516914-tfstate"
+  bucket = var.state_bucket
   role   = "roles/storage.objectViewer"
   member = google_service_account.tofu_plan.member
 }
@@ -136,7 +132,7 @@ resource "google_iam_workload_identity_pool_provider" "github_apply" {
     "attribute.repository" = "assertion.repository"
   }
   attribute_condition = join(" && ", [
-    "assertion.repository=='${local.github_repo}'",
+    "assertion.repository=='${var.github_repo}'",
     "assertion.ref=='refs/heads/main'",
     "assertion.environment=='infra'",
   ])
@@ -154,7 +150,7 @@ resource "google_service_account" "tofu_apply" {
 resource "google_service_account_iam_member" "tofu_apply_wif" {
   service_account_id = google_service_account.tofu_apply.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_apply.name}/attribute.repository/${local.github_repo}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github_apply.name}/attribute.repository/${var.github_repo}"
 }
 
 # projectIamAdmin pozwala nadać sobie dowolną rolę: to konto jest w praktyce Ownerem.
@@ -168,14 +164,14 @@ resource "google_project_iam_member" "tofu_apply" {
     "roles/serviceusage.serviceUsageAdmin",
   ])
 
-  project = local.project
+  project = var.project_id
   role    = each.value
   member  = google_service_account.tofu_apply.member
 }
 
 # Stan, blokada i uprawnienia do bucketu: tylko na tym jednym buckecie
 resource "google_storage_bucket_iam_member" "tofu_apply_state" {
-  bucket = "wazuh-lab-516914-tfstate"
+  bucket = var.state_bucket
   role   = "roles/storage.admin"
   member = google_service_account.tofu_apply.member
 }

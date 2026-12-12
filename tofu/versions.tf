@@ -9,13 +9,13 @@ terraform {
   }
 
   backend "gcs" {
-    bucket = "wazuh-lab-516914-tfstate"
+    bucket = var.state_bucket
     prefix = "wazuh"
   }
 }
 
 provider "google" {
-  project = "wazuh-lab-516914"
-  region  = "europe-central2"
-  zone    = "europe-central2-a"
+  project = var.project_id
+  region  = var.region
+  zone    = var.zone
 }
