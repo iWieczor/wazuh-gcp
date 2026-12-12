@@ -103,6 +103,21 @@
   no_log: true   # adres webhooka to sekret: nie pokazujemy go w logach CI ani w --diff
   notify: Restart wazuh-manager
 
+# --- zajętość dysku serwera: df -P co 6 min, reguła 100140 w wazuh/rules ---
+- name: Monitorowanie zajętości dysku (df -P)
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: disk -->"
+    block: |
+      <ossec_config>
+        <localfile>
+          <log_format>command</log_format>
+          <command>df -P</command>
+          <frequency>360</frequency>
+        </localfile>
+      </ossec_config>
+  notify: Restart wazuh-manager
+
 # --- grupy agentów i ich wspólna konfiguracja ---
 - name: Grupy agentów
   ansible.builtin.command: /var/ossec/bin/agent_groups -a -g {{ item }} -q
