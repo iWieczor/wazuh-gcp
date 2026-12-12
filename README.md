@@ -176,6 +176,8 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 ```
 tofu/
   versions.tf                    wersje OpenTofu i providera google, stan w GCS
+  variables.tf                   deklaracje zmiennych (typy, opisy, walidacja)
+  terraform.tfvars               wartości dla tego projektu: ID, region, bucket, podsieci, peering
   .terraform.lock.hcl            dokładne wersje i sumy kontrolne providerów (w gicie)
   main.tf                        sieć, podsieć, firewall, maszyna Wazuha, peering
   iam.tf                         konta github-deploy, tofu-plan, tofu-apply, pule WIF, role IAM
@@ -185,7 +187,7 @@ ansible/
   ansible.cfg
   inventory/
     hosts.yml                    serwer "wazuh" (SSH przez IAP)
-    group_vars/all/main.yml      projekt, strefa, wersja Wazuha
+    group_vars/all/main.yml      projekt, strefa, grupy agentów
     group_vars/all/vault.yml     sekrety (zaszyfrowane)
     group_vars/wazuh_managers/   ustawienia połączenia SSH przez tunel IAP
   playbooks/
@@ -193,6 +195,7 @@ ansible/
   roles/
     wazuh_manager/
 wazuh/
+  VERSION                        wersja Wazuha (X.Y.Z) dla serwera i CI
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
   decoders/local_decoder.xml     własne dekodery
   rules/local_rules.xml          własne reguły
@@ -208,10 +211,18 @@ scripts/
 
 ## Wymagania
 
-- konto Google z dostępem do projektu `wazuh-lab-516914` i zalogowany `gcloud`,
-- OpenTofu 1.13 (ta sama wersja co w `tofu.yml`),
+- konto Google z dostępem do projektu Wazuha i zalogowany `gcloud`,
+- OpenTofu 1.13 (ta sama wersja co w `tofu.yml`; zmienne w bloku `backend` wymagają co najmniej 1.8),
 - Python 3 i Ansible (`ansible-core`),
 - hasło do Ansible Vault tego repo (od właściciela, przez menedżer haseł).
+
+Komendy `gcloud` w tym README używają zmiennych powłoki (wartości z `tofu/terraform.tfvars`).
+Do `~/.bashrc` albo przed pracą w terminalu:
+```bash
+export WAZUH_PROJECT=wazuh-lab-516914 WAZUH_ZONE=europe-central2-a
+```
+Jawne `--project` przy każdej komendzie zamiast `gcloud config set project`: obok jest projekt Inkwell,
+a domyślny projekt w konfiguracji `gcloud` łatwo pomylić.
 
 ## Przygotowanie (raz)
 
@@ -308,7 +319,7 @@ Zabezpieczenia przed zepsuciem działającego serwera:
 
 ### Automatyczne testy reguł
 
-Workflow rules.yml uruchamia się przy każdym PR-ze, przed każdym wdrożeniem oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` z wersji z wazuh/VERSION
+Workflow rules.yml uruchamia się przy każdym PR-ze, przed każdym wdrożeniem oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` w wersji z `wazuh/VERSION`
 (tej samej co na serwerze; bez indexera i panelu), wgrywa nasze pliki, sprawdza je `wazuh-analysisd -t`,
 uruchamia managera i testy. Sprawdza też agent.conf przez verify-agent-conf.
 
@@ -354,13 +365,13 @@ a zadanie kończy się sukcesem. Workflow z filtrem `paths` nie zgłosiłby chec
 
 ```bash
 gcloud compute start-iap-tunnel wazuh 443 --local-host-port=localhost:8443 \
-  --project=wazuh-lab-516914 --zone=europe-central2-a
+  --project="$WAZUH_PROJECT" --zone="$WAZUH_ZONE"
 ```
 Następnie `https://localhost:8443`, użytkownik `admin`. Certyfikat jest self-signed, więc przeglądarka ostrzeże.
 
 Hasło `admin` generuje instalator. Odczyt:
 ```bash
-gcloud compute ssh wazuh --tunnel-through-iap --project=wazuh-lab-516914 --zone=europe-central2-a \
+gcloud compute ssh wazuh --tunnel-through-iap --project="$WAZUH_PROJECT" --zone="$WAZUH_ZONE" \
   -- "sudo tar -O -xf /root/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt" | grep -A1 "'admin'"
 ```
 
@@ -456,15 +467,17 @@ i nowy certyfikat panelu.
 
 ### Od pustego projektu
 
+0. Wartości nowego projektu: sekcja „Przeniesienie do innego projektu” (krok 1).
 1. Bucket na stan (jedyny zasób tworzony ręcznie: nie może przechowywać stanu, który nim zarządza):
    ```bash
-   gcloud storage buckets create gs://wazuh-lab-516914-tfstate --project=wazuh-lab-516914 \
-     --location=europe-central2 --uniform-bucket-level-access --public-access-prevention
-   gcloud storage buckets update gs://wazuh-lab-516914-tfstate --versioning
+   gcloud storage buckets create gs://"$WAZUH_PROJECT"-tfstate --project="$WAZUH_PROJECT" \
+     --location=<region z terraform.tfvars> --uniform-bucket-level-access --public-access-prevention
+   gcloud storage buckets update gs://"$WAZUH_PROJECT"-tfstate --versioning
    ```
 2. `cd tofu && tofu init && tofu apply` lokalnie (konto Owner: kont `tofu-plan` i `tofu-apply` jeszcze nie ma).
 3. GitHub: środowiska `infra` i `wazuh` (zatwierdzanie, tylko `main`, bez pomijania przez adminów),
-   sekret `ANSIBLE_VAULT_PASSWORD` w środowisku `wazuh`.
+   sekret `ANSIBLE_VAULT_PASSWORD` w środowisku `wazuh`, zmienne repozytorium `GCP_PROJECT_ID`
+   i `GCP_PROJECT_NUMBER` (sekcja „Przeniesienie do innego projektu”, krok 3).
 4. `ansible-playbook playbooks/manager.yml`.
 5. Po stronie Inkwell peering `to-wazuh` wraca do `ACTIVE` sam.
 
@@ -474,6 +487,41 @@ więc ponowne `apply` z tymi samymi nazwami pul się nie uda.
 Pełna odbudowa po przejściu na OpenTofu nie była jeszcze testowana. Wynik z Ansible (8.12.2026):
 usunięcie 2 min 20 s, od pustego projektu do działającego Wazuha 10 min 43 s, agenty wróciły jako `Active`
 bez ręcznych kroków.
+
+### Przeniesienie do innego projektu
+
+Wartości projektu są w trzech miejscach, po jednym na narzędzie:
+
+| Gdzie | Co | Kto czyta |
+|---|---|---|
+| `tofu/terraform.tfvars` | `project_id`, `region`, `zone`, `state_bucket`, podsieci, peering | OpenTofu (lokalnie i w CI) |
+| GitHub → Settings → Secrets and variables → Actions → Variables | `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER` | `tofu.yml`, `deploy.yml` (logowanie przez WIF) |
+| `ansible/inventory/group_vars/all/main.yml` | `gcp_project`, `gcp_zone` | Ansible (tunel IAP) |
+
+Kolejność:
+1. Nowe wartości w `tofu/terraform.tfvars` i `ansible/inventory/group_vars/all/main.yml`
+   oraz `WAZUH_PROJECT` i `WAZUH_ZONE` w powłoce (sekcja „Wymagania”).
+2. Procedura „Od pustego projektu” (bucket, `tofu init`, `tofu apply`).
+3. Numer nowego projektu (nadaje go Google, inny niż ID):
+   ```bash
+   gcloud projects describe "$WAZUH_PROJECT" --format='value(projectNumber)'
+   # albo: tofu output   (numer jest w ścieżkach dostawców WIF)
+   ```
+   i zmienne w GitHubie (zmienne, nie sekrety: wartości nie są tajne, a w logach mają być widoczne):
+   ```bash
+   gh variable set GCP_PROJECT_ID     --body "$WAZUH_PROJECT"
+   gh variable set GCP_PROJECT_NUMBER --body "<numer projektu>"
+   ```
+4. `ansible-playbook playbooks/manager.yml`.
+
+Podsieć `wazuh_subnet_cidr` i adres `wazuh_manager_ip` mogą zostać takie same: sieci w różnych projektach
+są odizolowane, a agenty mają adres managera w swojej konfiguracji. Nowa podsieć jest potrzebna tylko
+przy nakładaniu się z siecią podłączoną peeringiem. Kolejny projekt z agentami: jego podsieć w `agent_cidrs`
+i zasób peeringu.
+
+Brak zmiennych w GitHubie zatrzymuje workflowy z czytelnym błędem przed logowaniem do GCP.
+Niezgodność między miejscami kończy się błędem uprawnień (konto z jednego projektu nie ma dostępu do drugiego),
+a nie zmianą w złym projekcie.
 
 ## Bezpieczeństwo: decyzje
 
@@ -508,8 +556,8 @@ Przy zajętości dysku 95% indexer przestaje przyjmować alerty, więc zajętoś
 
 Głównym kosztem jest maszyna działająca 24/7. Gdy nie jest potrzebna:
 ```bash
-gcloud compute instances stop wazuh  --project=wazuh-lab-516914 --zone=europe-central2-a
-gcloud compute instances start wazuh --project=wazuh-lab-516914 --zone=europe-central2-a
+gcloud compute instances stop wazuh  --project="$WAZUH_PROJECT" --zone="$WAZUH_ZONE"
+gcloud compute instances start wazuh --project="$WAZUH_PROJECT" --zone="$WAZUH_ZONE"
 ```
 Zatrzymana maszyna nalicza tylko koszt dysku. Agenty przez jakiś czas buforują zdarzenia; przy dłuższej
 przerwie część z nich przepada.
@@ -547,3 +595,5 @@ przerwie część z nich przepada.
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
 - `ossec.conf` jako szablon w roli `wazuh_manager` zamiast poprawek regexami; testy reguł w CI na tym samym pliku,
+- automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie `wazuh/VERSION`
+  bez aktualizacji serwera kończy deploy błędem, a sama aktualizacja wymaga `apt-mark unhold` i ręcznej procedury.

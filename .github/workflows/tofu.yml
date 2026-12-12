@@ -75,13 +75,24 @@ jobs:
         if: steps.changes.outputs.tofu == 'true'
         run: tofu fmt -check -recursive -diff
 
+      # Bez tych zmiennych ścieżka WIF wyglądałaby jak "projects//locations/..."
+      # i logowanie padłoby z niejasnym błędem. Tu pada z jasnym.
+      - name: Zmienne projektu GCP
+        if: steps.changes.outputs.tofu == 'true'
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
+        run: |
+          [ -n "$PROJECT_ID" ] && [ -n "$PROJECT_NUMBER" ] \
+            || { echo "::error::Brak zmiennych GCP_PROJECT_ID lub GCP_PROJECT_NUMBER (Settings → Secrets and variables → Actions → Variables)"; exit 1; }
+
       - name: Logowanie do GCP (tylko odczyt)
         if: steps.changes.outputs.tofu == 'true'
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
-          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github-plan/providers/github
-          service_account: tofu-plan@wazuh-lab-516914.iam.gserviceaccount.com
-          project_id: wazuh-lab-516914
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-plan/providers/github
+          service_account: tofu-plan@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          project_id: ${{ vars.GCP_PROJECT_ID }}
 
       - name: Init
         if: steps.changes.outputs.tofu == 'true'
@@ -170,9 +181,9 @@ jobs:
       - name: Logowanie do GCP (zmiany)
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
-          workload_identity_provider: projects/899116296798/locations/global/workloadIdentityPools/github-apply/providers/github
-          service_account: tofu-apply@wazuh-lab-516914.iam.gserviceaccount.com
-          project_id: wazuh-lab-516914
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-apply/providers/github
+          service_account: tofu-apply@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          project_id: ${{ vars.GCP_PROJECT_ID }}
 
       - name: Plan z zadania plan
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
