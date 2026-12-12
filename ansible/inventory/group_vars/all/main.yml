@@ -3,6 +3,5 @@ gcp_project: wazuh-lab-516914
 gcp_zone: europe-central2-a   # tunel IAP do SSH (group_vars/wazuh_managers)
 
 # Wazuh
-wazuh_install_version: "4.14"
 wazuh_agent_groups: [inkwell]
 wazuh_registration_password: "{{ vault_wazuh_registration_password }}"

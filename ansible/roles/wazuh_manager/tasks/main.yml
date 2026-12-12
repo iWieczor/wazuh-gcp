@@ -28,7 +28,7 @@
 
 - name: Skrypt instalacyjny Wazuha
   ansible.builtin.get_url:
-    url: "https://packages.wazuh.com/{{ wazuh_install_version }}/wazuh-install.sh"
+    url: "https://packages.wazuh.com/{{ wazuh_version_branch }}/wazuh-install.sh"
     dest: /root/wazuh-install.sh
     mode: "0700"
 
@@ -160,3 +160,28 @@
 
 - name: Retencja alertów
   ansible.builtin.import_tasks: retention.yml
+
+# --- wersja: serwer musi mieć dokładnie wersję z wazuh/VERSION ---
+# Na końcu, nie zaraz po instalacji: przy odbudowie instalator bierze najnowszy patch z gałęzi,
+# a asercja w środku przerwałaby playbook przed wgraniem reguł. Tak serwer jest w pełni
+# skonfigurowany, a niezgodność kończy przebieg na czerwono.
+- name: Pakiety Wazuha bez aktualizacji poza kodem (apt hold)
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop: [wazuh-indexer, wazuh-manager, wazuh-dashboard]
+
+- name: Zainstalowane pakiety
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Wersja na serwerze zgodna z wazuh/VERSION
+  ansible.builtin.assert:
+    that:
+      - item in ansible_facts.packages
+      - ansible_facts.packages[item][0].version.split('-')[0] == wazuh_version
+    fail_msg: >-
+      {{ item }}: na serwerze {{ ansible_facts.packages[item][0].version | default('brak pakietu') }},
+      w wazuh/VERSION {{ wazuh_version }}. Zaktualizuj serwer albo popraw wazuh/VERSION.
+    quiet: true
+  loop: [wazuh-indexer, wazuh-manager, wazuh-dashboard]
