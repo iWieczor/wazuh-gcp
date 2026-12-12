@@ -1,10 +1,15 @@
 name: Testy reguł Wazuha
 
-# Na PR-ach jako wymagany check; na main wywołuje go deploy.yml przed wdrożeniem.
+# PR: testy tylko przy zmianach w regułach (wazuh/, scripts/, ten plik); bez zmian kroki są pomijane,
+#     a check "rules" (wymagany) i tak kończy się sukcesem.
+# deploy.yml (workflow_call), ręcznie i co tydzień: zawsze pełne testy.
+# Co tydzień, bo CI instaluje najnowszy patch 4.14: zmiana po stronie Wazuha wyjdzie bez blokowania PR-ów.
 on:
   pull_request:
   workflow_call:
   workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"   # poniedziałek 05:17 UTC
 
 permissions:
   contents: read
@@ -18,9 +23,38 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2   # commit scalający PR-a i jego pierwszy rodzic (main), do git diff
+
+      # Bez gh i bez uprawnienia pull-requests: deploy.yml wywołuje ten workflow z samym contents: read,
+      # a wywoływany workflow nie może dostać więcej uprawnień niż wywołujący.
+      - name: Czy są zmiany w regułach
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            # workflow_call (z deploy.yml zdarzenie to push), ręcznie, co tydzień: zawsze pełne testy
+            echo "rules=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "Zmienione pliki:"
+          echo "$files"
+          if echo "$files" | grep -qE '^(wazuh/|scripts/|\.github/workflows/rules\.yml$)'; then
+            echo "rules=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rules=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Brak zmian w regułach
+        if: steps.changes.outputs.rules != 'true'
+        run: |
+          echo "PR nie zmienia \`wazuh/\`, \`scripts/\` ani \`rules.yml\`: testy pominięte." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Instalacja managera Wazuha
+        if: steps.changes.outputs.rules == 'true'
         run: |
           curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
             | sudo gpg --dearmor -o /usr/share/keyrings/wazuh.gpg
@@ -31,6 +65,7 @@ jobs:
           sudo /var/ossec/bin/wazuh-control info
 
       - name: Konfiguracja agentów (agent.conf)
+        if: steps.changes.outputs.rules == 'true'
         run: |
           for f in wazuh/shared/*/agent.conf; do
             echo "== $f"
@@ -38,12 +73,14 @@ jobs:
           done
 
       - name: Nasze dekodery i reguły
+        if: steps.changes.outputs.rules == 'true'
         run: |
           sudo install -o wazuh -g wazuh -m 660 wazuh/decoders/local_decoder.xml /var/ossec/etc/decoders/local_decoder.xml
           sudo install -o wazuh -g wazuh -m 660 wazuh/rules/local_rules.xml /var/ossec/etc/rules/local_rules.xml
           sudo /var/ossec/bin/wazuh-analysisd -t
 
       - name: Start managera
+        if: steps.changes.outputs.rules == 'true'
         run: |
           sudo systemctl start wazuh-manager
           for i in $(seq 1 60); do
@@ -55,4 +92,5 @@ jobs:
           exit 1
 
       - name: Testy
+        if: steps.changes.outputs.rules == 'true'
         run: sudo /usr/bin/python3 scripts/test_rules.py
