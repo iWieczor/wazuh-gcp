@@ -82,6 +82,26 @@
   when: wazuh_registration_password | length > 0
   notify: Restart wazuh-manager
 
+# --- powiadomienia na Slacku ---
+# Osobna sekcja <ossec_config> na końcu pliku, między znacznikami: blockinfile
+# zarządza tylko tym fragmentem i nie rusza reszty ossec.conf.
+- name: Powiadomienia na Slacku
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: slack -->"
+    block: |
+      <ossec_config>
+        <integration>
+          <name>slack</name>
+          <hook_url>{{ wazuh_slack_webhook_url }}</hook_url>
+          <level>{{ wazuh_slack_alert_level }}</level>
+          <alert_format>json</alert_format>
+        </integration>
+      </ossec_config>
+    state: "{{ 'present' if wazuh_slack_webhook_url | length > 0 else 'absent' }}"
+  no_log: true   # adres webhooka to sekret: nie pokazujemy go w logach CI ani w --diff
+  notify: Restart wazuh-manager
+
 # --- grupy agentów i ich wspólna konfiguracja ---
 - name: Grupy agentów
   ansible.builtin.command: /var/ossec/bin/agent_groups -a -g {{ item }} -q
