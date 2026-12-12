@@ -15,6 +15,7 @@
   retries: 10
   delay: 15
   until: wazuh_ism_current.status in [200, 404]
+  check_mode: false   # GET niczego nie zmienia; bez tego --check nie ma statusu
 
 # Zmianę wykrywamy po opisie, który zawiera liczbę dni. Całej polityki nie da się
 # porównać, bo indexer dopisuje do niej własne pola (np. retry w akcjach).

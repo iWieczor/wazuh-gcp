@@ -298,6 +298,9 @@ ansible-playbook playbooks/manager.yml    # swap, instalacja, konfiguracja Wazuh
 Playbook jest idempotentny: drugie uruchomienie z rzędu daje `changed=0`.
 Po merge'u zmian w `ansible/` lub `wazuh/` uruchamia go `deploy.yml` (sekcja „Wdrożenie automatyczne”).
 
+Podgląd bez zmian na serwerze: `ansible-playbook playbooks/manager.yml --check`. Zadania tylko do odczytu
+(`grep`, `wazuh-analysisd -t`, odczyt polityki ISM) mają `check_mode: false`, więc podgląd liczy na prawdziwych danych.
+
 ### Zmiana reguł, dekoderów lub konfiguracji agentów
 
 1. Zbierasz prawdziwe próbki logów z węzła. Dla journald `journalctl -u k3s -o short` daje linie dokładnie
