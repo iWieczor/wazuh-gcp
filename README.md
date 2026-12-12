@@ -341,9 +341,9 @@ Sam skrypt da się sprawdzić bez Wazuha, podstawiając atrapę logtestu:
 `WAZUH_LOGTEST=/ścieżka/do/atrapy python3 scripts/test_rules.py`.
 
 Drugi workflow, [`ansible.yml`](.github/workflows/ansible.yml), sprawdza składnię playbooków i uruchamia `ansible-lint`.
-Oba checki (`rules` i `ansible`) są wymagane: czerwone CI blokuje merge do `main`.
-Check `plan` z `tofu.yml` nie jest wymagany: workflow ma filtr `paths` i nie uruchamia się w PR-ach
-bez zmian w `tofu/`, a wymagany check, który się nie uruchomił, zablokowałby taki PR na stałe.
+Checki `rules`, `ansible` i `plan` (z `tofu.yml`) są wymagane: czerwone CI blokuje merge do `main`.
+`tofu.yml` startuje przy każdym PR-ze. Gdy PR nie zmienia `tofu/` ani `tofu.yml`, kroki planu są pomijane,
+a zadanie kończy się sukcesem. Workflow z filtrem `paths` nie zgłosiłby checka wcale i zablokowałby taki PR na stałe.
 
 ### Panel
 
