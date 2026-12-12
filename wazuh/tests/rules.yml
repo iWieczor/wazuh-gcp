@@ -338,3 +338,45 @@
   rule: 100132
   level: 8
   decoder: k3s
+
+# --- zajętość dysku serwera Wazuha (komenda df -P w ossec.conf managera) ---
+
+- name: dysk serwera zajęty w 95%
+  logs:
+    - |-
+      ossec: output: 'df -P': /dev/root         59848952 56855504   2993448      95% /
+  rule: 100140
+  level: 12
+  decoder: ossec
+
+- name: dysk serwera zajęty w 100% (nasza reguła, a nie wbudowana 531 z poziomem 7)
+  logs:
+    - |-
+      ossec: output: 'df -P': /dev/root         59848952 59848952         0     100% /
+  rule: 100140
+  level: 12
+  decoder: ossec
+
+- name: 89% to jeszcze nie alarm (granica progu)
+  logs:
+    - |-
+      ossec: output: 'df -P': /dev/root         59848952 53265567   6583385      89% /
+  rule: 530
+  level: 0
+  decoder: ossec
+
+- name: normalna zajętość (prawdziwa linia z serwera, 46%)
+  logs:
+    - |-
+      ossec: output: 'df -P': /dev/root         59848952 27222464  32610104      46% /
+  rule: 530
+  level: 0
+  decoder: ossec
+
+- name: partycja snapa (/dev/loop) jest zawsze pełna, wbudowana 536 ją wycisza
+  logs:
+    - |-
+      ossec: output: 'df -P': /dev/loop0           65536    65536         0     100% /snap/core22/1
+  rule: 536
+  level: 0
+  decoder: ossec
