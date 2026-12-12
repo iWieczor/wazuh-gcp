@@ -32,6 +32,7 @@ resource "google_compute_firewall" "agents" {
 
 resource "google_compute_firewall" "iap" {
   name          = "wazuh-allow-iap"
+  description   = "SSH i panel tylko przez tunel IAP"
   network       = google_compute_network.wazuh.name
   direction     = "INGRESS"
   source_ranges = [local.iap_cidr]
