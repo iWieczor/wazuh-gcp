@@ -15,8 +15,9 @@ resource "google_compute_resource_policy" "wazuh_snapshots" {
 
     retention_policy {
       max_retention_days = 7 # krócej niż 30 dni retencji alertów (RODO, sekcja „Retencja alertów”)
-      # Po usunięciu dysku (odbudowa maszyny) snapshoty zostają: z nich się odtwarzamy.
-      on_source_disk_delete = "KEEP_AUTO_SNAPSHOTS"
+      # Snapshoty usuniętego dysku żyją dalej według retencji (do 7 dni), potem znikają same:
+      # wystarczy na odtworzenie, a dane osobowe nie zostają bez końca.
+      on_source_disk_delete = "APPLY_RETENTION_POLICY"
     }
 
     snapshot_properties {
