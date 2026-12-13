@@ -8,8 +8,9 @@ updates:
     commit-message:
       prefix: ci                  # ta sama konwencja co Twoje commity
     groups:
-      actions:                    # jeden zbiorczy PR zamiast osobnego na każdą akcję
+      actions:                    # poprawki i drobne wersje razem, w jednym PR-ze
         patterns: ["*"]
+        update-types: ["minor", "patch"]   # wersje główne: osobny PR dla każdej akcji
 
   - package-ecosystem: pip
     directory: /ansible           # requirements-dev.txt: ansible-core i ansible-lint
