@@ -451,7 +451,7 @@ Dwa niezależne workflowy, każdy z własnym środowiskiem, kontem i pulą Workl
 - **Konto `tofu-plan`:** `viewer`, `iam.securityReviewer` i odczyt obiektów w buckecie stanu.
   Plan w CI działa z `-lock=false`, bo blokada wymaga zapisu.
 - **Konto `tofu-apply`** zarządza IAM (`resourcemanager.projectIamAdmin`), więc w praktyce może wszystko.
-  Chronią je warunek WIF, środowisko `infra` z zatwierdzeniem i akcje przypięte po SHA w `tofu.yml`.
+  Chronią je warunek WIF, środowisko `infra` z zatwierdzeniem i akcje przypięte po SHA (aktualizacje przez Dependabota).
 - **Konto `github-deploy`** ma tylko: tunel IAP, odczyt maszyn i SSH z sudo przez OS Login,
   nadane **na maszynie** `wazuh` (zasób zależny od maszyny, odtwarzany razem z nią).
 - **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
@@ -677,8 +677,6 @@ przerwie część z nich przepada.
 
 ## Dalsze kroki
 
-
-  więc rola prawdopodobnie nie zostanie nadana ponownie w tym samym przebiegu),
 - szyfrowanie planu w OpenTofu (`TF_ENCRYPTION`, cel `plan`, klucz w Cloud KMS dostępny tylko dla
     `tofu-plan` i `tofu-apply`), żeby artefakt `tfplan` w publicznym repo był bezużyteczny bez klucza,
 - password spraying (różne loginy z jednego IP, T1110.003): reguła z `<same_srcip />`, `<different_srcuser />`
@@ -694,7 +692,6 @@ przerwie część z nich przepada.
   ale bez publicznego adresu maszyny nie da się w ogóle zaadresować z internetu),
 - odebranie roli `editor` domyślnemu kontu Compute Engine, z którego nic nie korzysta
   (`google_project_default_service_accounts`),
-- akcje w `deploy.yml` i `ansible.yml` przypięte po SHA (jak w `tofu.yml`), Dependabot dla `github-actions`,
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
