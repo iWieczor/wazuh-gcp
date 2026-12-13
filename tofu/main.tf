@@ -46,21 +46,25 @@ resource "google_compute_instance" "wazuh" {
   zone                = var.zone
   machine_type        = "e2-custom-4-8192" # oficjalne minimum all-in-one
   tags                = ["wazuh"]          # na ten tag celują reguły firewalla
-  deletion_protection = true               # GCP odmówi usunięcia (konsola, gcloud, tofu)
+  deletion_protection = false              # TYMCZASOWO: test odtworzenia ze snapshotu
 
   boot_disk {
     auto_delete = true
     initialize_params {
-      image = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
-      size  = 60
-      type  = "pd-balanced"
+      # Odtworzenie ze snapshotu (sekcja „Odbudowa” w README):
+      #   tofu apply -replace=google_compute_instance.wazuh -var wazuh_boot_snapshot=global/snapshots/NAZWA
+      image    = var.wazuh_boot_snapshot == null ? "ubuntu-os-cloud/ubuntu-2404-lts-amd64" : null
+      snapshot = var.wazuh_boot_snapshot
+      size     = 60
+      type     = "pd-balanced"
     }
   }
 
   network_interface {
     subnetwork = google_compute_subnetwork.wazuh.id
     network_ip = var.wazuh_manager_ip
-    access_config {} # efemeryczny publiczny adres: ruch wychodzący (apt, pakiety Wazuha); firewall nie wpuszcza na niego nic
+    access_config {}
+    # efemeryczny publiczny adres: ruch wychodzący (apt, pakiety Wazuha); firewall nie wpuszcza na niego nic
   }
 
   metadata = {
@@ -70,8 +74,13 @@ resource "google_compute_instance" "wazuh" {
   # Brak bloku service_account = maszyna bez konta serwisowego (jak --no-service-account)
 
   lifecycle {
-    prevent_destroy = true
-    ignore_changes  = [boot_disk[0].initialize_params[0].image]
+    prevent_destroy = false # TYMCZASOWO: test odtworzenia ze snapshotu
+    # Źródło dysku liczy się tylko przy tworzeniu maszyny: nowy obraz w rodzinie Ubuntu
+    # ani powrót wazuh_boot_snapshot do null nie mogą powodować jej odtworzenia.
+    ignore_changes = [
+      boot_disk[0].initialize_params[0].image,
+      boot_disk[0].initialize_params[0].snapshot,
+    ]
   }
 }
 

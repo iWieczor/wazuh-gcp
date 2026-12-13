@@ -56,3 +56,10 @@ variable "inkwell_network" {
   description = "Sieć klastra Inkwell (pełny self link), z którą jest peering"
   type        = string
 }
+
+
+variable "wazuh_boot_snapshot" {
+  description = "Snapshot do odtworzenia dysku maszyny przy -replace (global/snapshots/NAZWA). null = czysty obraz Ubuntu."
+  type        = string
+  default     = null
+}
