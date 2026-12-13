@@ -469,7 +469,9 @@ snapshot (dysk istnieje niezależnie od maszyny).
   bo właśnie wtedy są potrzebne. Usuwa się je wtedy ręcznie.
 - Snapshot działającej maszyny jest *crash-consistent* (stan jak po nagłym wyłączeniu prądu).
   Indexer zwykle się z niego podnosi, ale bez gwarancji.
-- Odtworzenie z snapshotu nie było jeszcze testowane (sekcja „Dalsze kroki”).
+- Odtworzenie: „Odbudowa maszyny” wyżej (test 13.12.2026).
+- Po odtworzeniu snapshoty **starego** dysku nie podlegają już retencji (`KEEP_AUTO_SNAPSHOTS`
+  dotyczy dysku, którego nie ma), więc usuwa się je ręcznie.
 
 Lista snapshotów:
 ```bash
@@ -477,18 +479,39 @@ gcloud compute snapshots list --project="$WAZUH_PROJECT" --filter="labels.app=wa
   --format="table(name,creationTimestamp,storageBytes)"
 ```
 
-### Odbudowa maszyny
+#### Odbudowa maszyny
 
-**Historia alertów przepada.**
+Obie drogi zaczynają się od PR-a zdejmującego ochronę (`deletion_protection = false`
+i `prevent_destroy = false` w `tofu/main.tf`, merge, apply) i kończą PR-em, który ją przywraca.
 
-1. PR: w `tofu/main.tf` `deletion_protection = false` i `prevent_destroy = false`. Merge i zatwierdzenie apply.
-2. Lokalnie: `tofu apply -replace=google_compute_instance.wazuh`. OpenTofu tworzy maszynę od nowa
-   i w tym samym przebiegu nadaje rolę `osAdminLogin` kontu `github-deploy` (zależy od maszyny).
-3. `ansible-playbook playbooks/manager.yml`.
-4. PR przywracający obie ochrony.
+**Ze snapshotu** (historia alertów zostaje, z wyjątkiem tej po ostatnim snapshocie):
+```bash
+SNAP=$(gcloud compute snapshots list --project="$WAZUH_PROJECT" --filter="autoCreated=true" \
+  --sort-by=~creationTimestamp --limit=1 --format="value(name)")
+cd tofu
+tofu plan -replace=google_compute_instance.wazuh \
+  -var "wazuh_boot_snapshot=global/snapshots/$SNAP" -out restore.tfplan
+tofu apply restore.tfplan && rm restore.tfplan
+```
+Ansible nie jest potrzebny: dysk zawiera całą konfigurację.
 
-Agenty rejestrują się same (blok `<force>` w `ossec.conf`). Instalator generuje nowe hasło `admin`
-i nowy certyfikat panelu.
+**Od czystego obrazu** (historia alertów przepada): `tofu apply -replace=google_compute_instance.wazuh`,
+potem `ansible-playbook playbooks/manager.yml`. Instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
+
+W obu przypadkach podpięcie harmonogramu snapshotów i rola `osAdminLogin` dla `github-deploy`
+są tworzone od nowa w tym samym przebiegu (`replace_triggered_by`: nazwa nowej maszyny jest taka sama,
+więc bez tego OpenTofu by ich nie odtworzył). Agenty wracają same: stały adres (`network_ip`)
+i blok `<force>` w `ossec.conf`.
+
+Test odtworzenia ze snapshotu (13.12.2026, snapshot z 02:26 UTC):
+| | |
+|---|---|
+| `tofu apply` | 2 min 13 s |
+| do pierwszego nowego alertu | ok. 5 min |
+| agenty | 3 × `Active`, bez ręcznych kroków |
+| utracone alerty (RPO) | 02:26–09:42 UTC, czyli od ostatniego snapshotu (maksymalnie 24 h) |
+| Ansible `--check` po odtworzeniu | `changed=0` |
+| wykryty błąd | rola `osAdminLogin` nie wróciła; poprawka: `replace_triggered_by` w `iam.tf` |
 
 ### Od pustego projektu
 
@@ -509,7 +532,8 @@ i nowy certyfikat panelu.
 **Nie usuwaj całości przez `tofu destroy`.** Usunięta pula WIF blokuje swoje ID przez 30 dni,
 więc ponowne `apply` z tymi samymi nazwami pul się nie uda.
 
-Pełna odbudowa po przejściu na OpenTofu nie była jeszcze testowana. Wynik z Ansible (8.12.2026):
+Odbudowa od czystego obrazu po przejściu na OpenTofu nie była jeszcze testowana
+(odtworzenie ze snapshotu: wyżej). Wynik z Ansible (8.12.2026):
 usunięcie 2 min 20 s, od pustego projektu do działającego Wazuha 10 min 43 s, agenty wróciły jako `Active`
 bez ręcznych kroków.
 
@@ -631,8 +655,7 @@ przerwie część z nich przepada.
 
 ## Dalsze kroki
 
-- test odtworzenia maszyny ze snapshotu (procedura i czas) oraz `replace_triggered_by`
-  dla `github_deploy_os_admin` w `iam.tf` (po `-replace` nazwa maszyny się nie zmienia,
+
   więc rola prawdopodobnie nie zostanie nadana ponownie w tym samym przebiegu),
 - szyfrowanie planu w OpenTofu (`TF_ENCRYPTION`, cel `plan`, klucz w Cloud KMS dostępny tylko dla
     `tofu-plan` i `tofu-apply`), żeby artefakt `tfplan` w publicznym repo był bezużyteczny bez klucza,

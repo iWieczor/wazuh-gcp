@@ -46,7 +46,7 @@ resource "google_compute_instance" "wazuh" {
   zone                = var.zone
   machine_type        = "e2-custom-4-8192" # oficjalne minimum all-in-one
   tags                = ["wazuh"]          # na ten tag celują reguły firewalla
-  deletion_protection = false              # TYMCZASOWO: test odtworzenia ze snapshotu
+  deletion_protection = true               # GCP odmówi usunięcia (konsola, gcloud, tofu)
 
   boot_disk {
     auto_delete = true
@@ -74,7 +74,7 @@ resource "google_compute_instance" "wazuh" {
   # Brak bloku service_account = maszyna bez konta serwisowego (jak --no-service-account)
 
   lifecycle {
-    prevent_destroy = false # TYMCZASOWO: test odtworzenia ze snapshotu
+    prevent_destroy = true
     # Źródło dysku liczy się tylko przy tworzeniu maszyny: nowy obraz w rodzinie Ubuntu
     # ani powrót wazuh_boot_snapshot do null nie mogą powodować jej odtworzenia.
     ignore_changes = [
