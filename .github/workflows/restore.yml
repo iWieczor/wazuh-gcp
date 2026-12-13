@@ -3,7 +3,8 @@ name: Odtworzenie ze snapshotu
 # Uruchamiane ręcznie z main:  gh workflow run restore.yml [-f snapshot=NAZWA]
 # Odtwarza maszynę Wazuha z dyskiem ze snapshotu (domyślnie: najnowszy nocny).
 #   plan  → zatwierdzenie #1 w "infra" (decyzja o odtworzeniu), plan w podsumowaniu przebiegu
-#   apply → zatwierdzenie #2 w "infra" (plan przeczytany)
+#   apply  → zatwierdzenie #2 w "infra" (plan przeczytany)
+#   deploy → zatwierdzenie #3 w "wazuh": deploy.yml loguje się na odtworzoną maszynę (oczekiwane changed=0)
 # prevent_destroy zostaje w repo (chroni zwykłe PR-y); ten workflow świadomie wyłącza go
 # tylko w swojej kopii roboczej na runnerze.
 on:
@@ -229,8 +230,7 @@ jobs:
             echo "### Odtworzono"
             echo "- \`tofu apply\`: ${SECONDS_APPLY} s"
             echo "- maszyna: RUNNING, deletion_protection: True, osAdminLogin dla github-deploy: jest"
-            echo "- dalej: \`gh workflow run deploy.yml\` (oczekiwane changed=0), test alertu na Slacku,"
-            echo "  potem usunięcie snapshotu bezpieczeństwa"
+            echo "- dalej: job deploy (zatwierdzenie #3 w \"wazuh\"), potem usunięcie snapshotu bezpieczeństwa"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Ostrzeżenie po błędzie
@@ -242,3 +242,13 @@ jobs:
             echo "Jeśli istnieje bez ochrony: \`cd tofu && tofu apply\` (kod mówi deletion_protection = true)."
             echo "Snapshot bezpieczeństwa (jeśli powstał) jest na liście: \`gcloud compute snapshots list --filter=labels.purpose=safety\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Trzecie konto: deploy.yml działa jako github-deploy (środowisko "wazuh"), loguje się na
+  # odtworzoną maszynę i sprawdza zgodność z kodem. tofu-apply nie ma dostępu SSH, github-deploy
+  # nie może zmieniać infrastruktury: każdy job ma tylko swój klucz.
+  deploy:
+    needs: apply
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      id-token: write   # deploy.yml loguje się przez WIF; wywołany workflow nie dostanie więcej, niż mu tu damy
