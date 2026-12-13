@@ -85,6 +85,24 @@ jobs:
       - name: Init
         run: tofu init -input=false
 
+      # Jak w jobie apply: strefa i region z jednego źródła prawdy.
+      - name: Strefa i region z terraform.tfvars
+        run: |
+          zone=$(awk -F'"' '/^zone[[:space:]]*=/ {print $2}' terraform.tfvars)
+          region=$(awk -F'"' '/^region[[:space:]]*=/ {print $2}' terraform.tfvars)
+          [ -n "$zone" ] && [ -n "$region" ] || { echo "::error::Brak zone/region w terraform.tfvars"; exit 1; }
+          echo "ZONE=$zone" >> "$GITHUB_ENV"
+          echo "REGION=$region" >> "$GITHUB_ENV"
+
+      # Provider Google sprawdza deletion_protection w stanie zapisanym w planie, zanim poprosi GCP
+      # o usunięcie maszyny. Plan musi więc powstać przy zdjętej ochronie (test 13.12.2026:
+      # zdjęcie dopiero przed apply nie wystarczyło). Ochrona wraca zaraz po planie (krok niżej).
+      - name: Zdjęcie deletion_protection na czas planu
+        run: |
+          if gcloud compute instances describe wazuh --zone="$ZONE" >/dev/null 2>&1; then
+            gcloud compute instances update wazuh --zone="$ZONE" --no-deletion-protection
+          fi
+
       - name: Plan
         env:
           SNAP: ${{ steps.snap.outputs.name }}
@@ -94,6 +112,16 @@ jobs:
             -var "wazuh_boot_snapshot=global/snapshots/$SNAP" \
             -out=tfplan
           tofu show -no-color tfplan > plan.txt
+
+      # Zawsze, także gdy plan się nie udał: w czasie oczekiwania na zatwierdzenie #2
+      # (albo po odrzuceniu) maszyna ma być chroniona.
+      - name: Przywrócenie deletion_protection
+        if: always()
+        run: |
+          [ -n "${ZONE:-}" ] || exit 0
+          if gcloud compute instances describe wazuh --zone="$ZONE" >/dev/null 2>&1; then
+            gcloud compute instances update wazuh --zone="$ZONE" --deletion-protection
+          fi
 
       # Bezpiecznik: plan może usuwać TYLKO maszynę i zasoby od niej zależne (replace_triggered_by).
       # Cokolwiek innego do usunięcia (sieć, konta, pule WIF) = błąd w kodzie lub stanie, nie odtwarzamy.
@@ -239,7 +267,8 @@ jobs:
           {
             echo "### ⚠️ Odtworzenie nie powiodło się"
             echo "Sprawdź maszynę: \`gcloud compute instances describe wazuh --zone=$ZONE --format='value(status,deletionProtection)'\`"
-            echo "Jeśli istnieje bez ochrony: \`cd tofu && tofu apply\` (kod mówi deletion_protection = true)."
+            echo "Przywrócenie stanu z kodu (ochrona, rola osAdminLogin, harmonogram snapshotów):"
+            echo "\`cd tofu && tofu plan -out fix.tfplan && tofu apply fix.tfplan\` (sprawdź plan: bez destroy)"
             echo "Snapshot bezpieczeństwa (jeśli powstał) jest na liście: \`gcloud compute snapshots list --filter=labels.purpose=safety\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
