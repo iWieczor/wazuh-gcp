@@ -484,14 +484,20 @@ i `prevent_destroy = false` w `tofu/main.tf`, merge, apply) i kończą PR-em, kt
 
 **Ze snapshotu** (historia alertów zostaje, z wyjątkiem tej po ostatnim snapshocie):
 ```bash
-SNAP=$(gcloud compute snapshots list --project="$WAZUH_PROJECT" --filter="autoCreated=true" \
-  --sort-by=~creationTimestamp --limit=1 --format="value(name)")
-cd tofu
-tofu plan -replace=google_compute_instance.wazuh \
-  -var "wazuh_boot_snapshot=global/snapshots/$SNAP" -out restore.tfplan
-tofu apply restore.tfplan && rm restore.tfplan
+gh workflow run restore.yml                      # najnowszy nocny snapshot
+gh workflow run restore.yml -f snapshot=NAZWA    # konkretny snapshot
 ```
-Ansible nie jest potrzebny: dysk zawiera całą konfigurację.
+Trzy zatwierdzenia: `infra` (plan w podsumowaniu przebiegu), `infra` (apply), `wazuh` (deploy, oczekiwane `changed=0`).
+Workflow sam robi snapshot bezpieczeństwa obecnego dysku, zdejmuje ochronę tylko na czas planu
+i apply (`prevent_destroy` tylko w kopii na runnerze, `deletion_protection` przez `gcloud`),
+a nowa maszyna powstaje już chroniona. Bezpiecznik zatrzymuje plan, który usuwa coś poza maszyną
+i zasobami od niej zależnymi. Po sprawdzeniu maszyny usuń snapshot bezpieczeństwa:
+```bash
+gcloud compute snapshots list --project="$WAZUH_PROJECT" --filter="labels.purpose=safety" --format="value(name)"
+gcloud compute snapshots delete NAZWA --project="$WAZUH_PROJECT"
+```
+Ręcznie (bez workflow): PR zdejmujący ochronę, potem
+`tofu apply -replace=google_compute_instance.wazuh -var "wazuh_boot_snapshot=global/snapshots/NAZWA"`, potem PR przywracający ochronę.
 
 **Od czystego obrazu** (historia alertów przepada): `tofu apply -replace=google_compute_instance.wazuh`,
 potem `ansible-playbook playbooks/manager.yml`. Instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
@@ -510,6 +516,7 @@ Test odtworzenia ze snapshotu (13.12.2026, snapshot z 02:26 UTC):
 | utracone alerty (RPO) | 02:26–09:42 UTC, czyli od ostatniego snapshotu (maksymalnie 24 h) |
 | Ansible `--check` po odtworzeniu | `changed=0` |
 | wykryty błąd | rola `osAdminLogin` nie wróciła; poprawka: `replace_triggered_by` w `iam.tf` |
+| workflow `restore.yml` (13.12.2026) | odtworzenie i weryfikacja OK; deploy w tym samym przebiegu nie dostał sekretu Vaulta → `secrets: inherit` |
 
 ### Od pustego projektu
 
