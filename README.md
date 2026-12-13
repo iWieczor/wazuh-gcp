@@ -325,6 +325,9 @@ Do szybkich prób przed napisaniem testu nadal przydaje się ręczny `sudo /var/
 na managerze: faza 2 pokazuje dekoder i pola, faza 3 regułę.
 
 Zabezpieczenia przed zepsuciem działającego serwera:
+- `ossec.conf` z szablonu przechodzi w CI `wazuh-analysisd -t` i start managera przy każdym PR-ze
+  i przed każdym wdrożeniem (`deploy.yml` wywołuje `rules.yml`). Błąd w szablonie zatrzyma deploy,
+  zanim dotknie serwera.
 - `agent.conf` jest sprawdzany przez `verify-agent-conf` przed wgraniem. Plik z błędem nie trafia na serwer.
   Manager sam roześle poprawny plik agentom, a agenty zrestartują się same.
 - `ossec.conf`, dekodery i reguły są sprawdzane razem przez `wazuh-analysisd -t` przy **każdym** przebiegu,
@@ -336,8 +339,10 @@ Zabezpieczenia przed zepsuciem działającego serwera:
 ### Automatyczne testy reguł
 
 Workflow rules.yml uruchamia się przy każdym PR-ze, przed każdym wdrożeniem oraz ręcznie („Run workflow”). Na czystej maszynie GitHuba z Ubuntu 24.04 instaluje pakiet `wazuh-manager` w wersji z `wazuh/VERSION`
-(tej samej co na serwerze; bez indexera i panelu), wgrywa nasze pliki, sprawdza je `wazuh-analysisd -t`,
-uruchamia managera i testy. Sprawdza też agent.conf przez verify-agent-conf.
+(tej samej co na serwerze; bez indexera i panelu), wgrywa `ossec.conf` wyrenderowany z szablonu roli
+`wazuh_manager` oraz nasze dekodery i reguły, sprawdza je `wazuh-analysisd -t`, uruchamia managera i testy.
+Sprawdza też agent.conf przez verify-agent-conf. CI renderuje szablon z wartościami domyślnymi roli
+zamiast sekretów z Vaulta: bez integracji ze Slackiem i z `use_password no`. Na reguły to nie wpływa.
 
 Każdy przypadek w [`wazuh/tests/rules.yml`](wazuh/tests/rules.yml) to ciąg logów przepuszczony przez
 `wazuh-logtest -U reguła:poziom:dekoder` w jednej sesji. Logtest porównuje wynik **ostatniego** logu
@@ -691,6 +696,5 @@ przerwie część z nich przepada.
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
-- testy reguł w CI na `ossec.conf` wyrenderowanym z szablonu roli (dziś CI używa domyślnego pliku z pakietu),
 - automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie `wazuh/VERSION`
   bez aktualizacji serwera kończy deploy błędem, a sama aktualizacja wymaga `apt-mark unhold` i ręcznej procedury.
