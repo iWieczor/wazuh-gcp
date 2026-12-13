@@ -73,6 +73,30 @@ jobs:
           sudo apt-get install -y -qq "wazuh-manager=${WAZUH_VERSION}-*" python3-yaml
           sudo /var/ossec/bin/wazuh-control info
 
+      # Sam ansible-core, bez lintera: tu tylko renderujemy szablon.
+      # Wersja z requirements-dev.txt, tej samej co w ansible.yml i deploy.yml.
+      - name: Ansible (do wyrenderowania szablonu)
+        if: steps.changes.outputs.rules == 'true'
+        run: |
+          req=$(grep -E '^ansible-core==' ansible/requirements-dev.txt)
+          [ -n "$req" ] || { echo "::error::Brak ansible-core w ansible/requirements-dev.txt"; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q "$req"
+
+      # ossec.conf taki jak na serwerze, ale z wartościami domyślnymi roli zamiast sekretów:
+      # pusty webhook = bez Slacka, puste hasło = use_password no. CI nie ma hasła do Vaulta
+      # i mieć nie powinno. Z katalogu repo, nie z ansible/: tamtejszy ansible.cfg wskazuje
+      # plik z hasłem do Vaulta.
+      - name: ossec.conf z szablonu roli
+        if: steps.changes.outputs.rules == 'true'
+        run: |
+          "$RUNNER_TEMP/venv/bin/ansible" localhost -i localhost, -c local \
+            -m ansible.builtin.template \
+            -a "src=$PWD/ansible/roles/wazuh_manager/templates/ossec.conf.j2 dest=$RUNNER_TEMP/ossec.conf" \
+            -e "@ansible/roles/wazuh_manager/defaults/main.yml"
+          sudo install -o root -g wazuh -m 660 "$RUNNER_TEMP/ossec.conf" /var/ossec/etc/ossec.conf
+          head -1 "$RUNNER_TEMP/ossec.conf"
+
       - name: Konfiguracja agentów (agent.conf)
         if: steps.changes.outputs.rules == 'true'
         run: |
