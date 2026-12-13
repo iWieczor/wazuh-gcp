@@ -194,6 +194,7 @@ ansible/
     manager.yml                  swap, instalacja, konfiguracja Wazuha       (SSH przez IAP)
   roles/
     wazuh_manager/
+      templates/ossec.conf.j2    pełna konfiguracja managera (jedyne źródło ossec.conf)
 wazuh/
   VERSION                        wersja Wazuha (X.Y.Z) dla serwera i CI
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
@@ -299,7 +300,15 @@ Playbook jest idempotentny: drugie uruchomienie z rzędu daje `changed=0`.
 Po merge'u zmian w `ansible/` lub `wazuh/` uruchamia go `deploy.yml` (sekcja „Wdrożenie automatyczne”).
 
 Podgląd bez zmian na serwerze: `ansible-playbook playbooks/manager.yml --check`. Zadania tylko do odczytu
-(`grep`, `wazuh-analysisd -t`, odczyt polityki ISM) mają `check_mode: false`, więc podgląd liczy na prawdziwych danych.
+(`wazuh-analysisd -t`, odczyt polityki ISM) mają `check_mode: false`, więc podgląd liczy na prawdziwych danych.
+Podgląd z różnicami w plikach: `--check --diff -e wazuh_hide_secrets=false`. Ta flaga odsłania też adres
+webhooka Slacka, więc używaj jej tylko lokalnie, nigdy w CI.
+
+`ossec.conf` pochodzi w całości z szablonu `roles/wazuh_manager/templates/ossec.conf.j2`. Ręczne zmiany
+na serwerze znikną przy następnym przebiegu. Zmienne są tylko w miejscach, które się zmieniają albo są tajne
+(hasło rejestracji, webhook Slacka); reszta to dosłowna konfiguracja z instalatora 4.14.
+Koszt: przy przejściu na nową wersję Wazuha nowe opcje z jej domyślnego `ossec.conf` trzeba przenieść
+do szablonu samemu.
 
 ### Zmiana reguł, dekoderów lub konfiguracji agentów
 
@@ -318,10 +327,11 @@ na managerze: faza 2 pokazuje dekoder i pola, faza 3 regułę.
 Zabezpieczenia przed zepsuciem działającego serwera:
 - `agent.conf` jest sprawdzany przez `verify-agent-conf` przed wgraniem. Plik z błędem nie trafia na serwer.
   Manager sam roześle poprawny plik agentom, a agenty zrestartują się same.
-- Dekodery i reguły są sprawdzane przez `wazuh-analysisd -t` przy **każdym** przebiegu, nie tylko po zmianie.
-    Gdy test nie przejdzie, playbook przywraca poprzednie pliki i kończy się błędem. Na dysku zostaje
-    poprawna konfiguracja, więc manager wstanie także po restarcie maszyny.
-- Zmiany w `ossec.conf` są stosowane (test i restart) przed wgraniem reguł, żeby błąd w regułach nie zgubił restartu.
+- `ossec.conf`, dekodery i reguły są sprawdzane razem przez `wazuh-analysisd -t` przy **każdym** przebiegu,
+  nie tylko po zmianie. Gdy test nie przejdzie, playbook przywraca poprzednie wersje wszystkich trzech plików
+  i kończy się błędem. Na dysku zostaje poprawna konfiguracja, więc manager wstanie także po restarcie maszyny.
+- Zmiana hasła rejestracji (`authd.pass`) jest stosowana (restart) przed wgraniem konfiguracji,
+  żeby błąd w regułach nie zgubił restartu.
 
 ### Automatyczne testy reguł
 
@@ -600,9 +610,9 @@ Dziś to reguły 100103, 100118, 100121 i 100130. Każdy alert to osobna wiadomo
 jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w szum.
 
 - Adres webhooka jest w Vaulcie (`vault_wazuh_slack_webhook_url`). Kto go zna, może pisać na kanał,
-  więc zadanie ma `no_log: true`, a adres nie trafia do logów CI.
-- Blok `<integration>` jest osobną sekcją `<ossec_config>` na końcu `ossec.conf`, zarządzaną przez
-  `blockinfile` (znaczniki `ANSIBLE MANAGED BLOCK: slack`). Pusty adres = blok usuwany z serwera.
+  więc zadanie z szablonem `ossec.conf` ma `no_log` (domyślnie włączone), a adres nie trafia do logów CI.
+- Blok `<integration>` jest w szablonie `ossec.conf.j2` w warunku `{% if %}`: pusty adres = brak bloku
+  na serwerze. Adres przechodzi przez filtr `| e`, więc znaki specjalne XML nie zepsują pliku.
 - Aplikacja Slack jest utworzona ręcznie (api.slack.com/apps). Odtworzenie: nowa aplikacja z manifestu
   poniżej, Incoming Webhooks → Add New Webhook → `#wazuh-alerty`, nowy adres do Vaulta.
   ```yaml
@@ -681,6 +691,6 @@ przerwie część z nich przepada.
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
-- `ossec.conf` jako szablon w roli `wazuh_manager` zamiast poprawek regexami; testy reguł w CI na tym samym pliku,
+- testy reguł w CI na `ossec.conf` wyrenderowanym z szablonu roli (dziś CI używa domyślnego pliku z pakietu),
 - automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie `wazuh/VERSION`
   bez aktualizacji serwera kończy deploy błędem, a sama aktualizacja wymaga `apt-mark unhold` i ręcznej procedury.

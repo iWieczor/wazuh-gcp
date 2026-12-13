@@ -5,6 +5,8 @@ wazuh_registration_password: ""
 # Powiadomienia na Slacku (pusty adres = integracja wyłączona i usunięta z ossec.conf)
 wazuh_slack_webhook_url: ""
 wazuh_slack_alert_level: 12
+# false tylko lokalnie, do przeglądu diffu: --check --diff -e wazuh_hide_secrets=false
+wazuh_hide_secrets: true
 
 # Katalog z konfiguracją Wazuha w tym repo (reguły, agent.conf)
 wazuh_config_dir: "{{ playbook_dir }}/../../wazuh"
@@ -13,15 +15,6 @@ wazuh_config_dir: "{{ playbook_dir }}/../../wazuh"
 wazuh_version: "{{ lookup('ansible.builtin.file', wazuh_config_dir ~ '/VERSION') | trim }}"
 # Gałąź dla adresu instalatora, np. 4.14
 wazuh_version_branch: "{{ wazuh_version.split('.')[:2] | join('.') }}"
-
-# Agent o tej samej nazwie (np. po odbudowie klastra) zastępuje stary wpis
-wazuh_force_block: |-
-  <force>
-        <enabled>yes</enabled>
-        <disconnected_time enabled="no">0</disconnected_time>
-        <after_registration_time>0</after_registration_time>
-        <key_mismatch>yes</key_mismatch>
-      </force>
 
 # Retencja alertów (indeksy wazuh-alerts-* i pliki w logs/alerts, logs/archives)
 wazuh_alerts_retention_days: 30
