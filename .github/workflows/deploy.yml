@@ -11,6 +11,8 @@ on:
       - "ansible/**"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
+  # Wywołanie z innego workflow (restore.yml po odtworzeniu maszyny ze snapshotu)
+  workflow_call:
 
 permissions:
   contents: read
