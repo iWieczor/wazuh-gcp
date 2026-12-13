@@ -128,3 +128,117 @@ jobs:
           name: restore-tfplan
           path: tofu/tfplan
           retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: infra      # zatwierdzenie #2: plan z joba "plan" przeczytany w podsumowaniu
+    concurrency:
+      group: tofu-apply     # ta sama kolejka co apply w tofu.yml: nigdy dwa naraz na tym samym stanie
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write       # token OIDC dla WIF (pula github-apply)
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+
+      - name: Logowanie do GCP (zmiany)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-apply/providers/github
+          service_account: tofu-apply@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+
+      - name: Plan z joba plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: restore-tfplan
+          path: tofu
+
+      # Kopia robocza taka sama jak przy planie. Plik planu zawiera własną kopię konfiguracji,
+      # ale nie polegamy na tym szczególe: apply widzi dokładnie to, co widział plan.
+      - name: Zdjęcie prevent_destroy (tylko w tej kopii)
+        run: |
+          n=$(grep -cE '^\s*prevent_destroy\s*=\s*true\b' main.tf || true)
+          [ "$n" -eq 1 ] || { echo "::error::Oczekiwano 1 linii prevent_destroy = true w main.tf, jest $n"; exit 1; }
+          sed -i -E 's/^(\s*prevent_destroy\s*=\s*)true\b/\1false/' main.tf
+
+      - name: Init
+        run: tofu init -input=false
+
+      # Jedno źródło prawdy: strefa i region są w terraform.tfvars, nie powtarzamy ich w workflow.
+      - name: Strefa i region z terraform.tfvars
+        run: |
+          zone=$(awk -F'"' '/^zone[[:space:]]*=/ {print $2}' terraform.tfvars)
+          region=$(awk -F'"' '/^region[[:space:]]*=/ {print $2}' terraform.tfvars)
+          [ -n "$zone" ] && [ -n "$region" ] || { echo "::error::Brak zone/region w terraform.tfvars"; exit 1; }
+          echo "ZONE=$zone" >> "$GITHUB_ENV"
+          echo "REGION=$region" >> "$GITHUB_ENV"
+
+      # Ostatnia kopia obecnego dysku przed jego usunięciem. Ręczny snapshot nie podlega
+      # harmonogramowi, więc nie zniknie sam: usuń go po sprawdzeniu odtworzonej maszyny.
+      # Dysku może nie być (awaria): wtedy nie ma czego kopiować.
+      - name: Snapshot bezpieczeństwa
+        run: |
+          if gcloud compute disks describe wazuh --zone="$ZONE" >/dev/null 2>&1; then
+            name="wazuh-przed-odtworzeniem-${GITHUB_RUN_ID}"
+            gcloud compute snapshots create "$name" \
+              --source-disk=wazuh --source-disk-zone="$ZONE" \
+              --storage-location="$REGION" --labels=app=wazuh,purpose=safety
+            echo "Snapshot bezpieczeństwa: \`$name\` (usuń ręcznie po weryfikacji)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Dysk \`wazuh\` nie istnieje: snapshot bezpieczeństwa pominięty." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Zdjęcie deletion_protection
+        run: |
+          if gcloud compute instances describe wazuh --zone="$ZONE" >/dev/null 2>&1; then
+            gcloud compute instances update wazuh --zone="$ZONE" --no-deletion-protection
+          fi
+
+      - name: Apply
+        id: apply
+        run: |
+          start=$(date +%s)
+          tofu apply -input=false -no-color tfplan
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      # Kod mówi deletion_protection = true, więc nowa maszyna powinna powstać już chroniona.
+      - name: Weryfikacja
+        env:
+          SECONDS_APPLY: ${{ steps.apply.outputs.seconds }}
+        run: |
+          IFS=$'\t' read -r status dp <<< "$(gcloud compute instances describe wazuh --zone="$ZONE" --format='value(status,deletionProtection)')"
+          [ "$status" = RUNNING ] || { echo "::error::Maszyna nie działa: $status"; exit 1; }
+          [ "$dp" = True ] || { echo "::error::Brak deletion_protection na nowej maszynie"; exit 1; }
+          gcloud compute instances get-iam-policy wazuh --zone="$ZONE" --format=json \
+            | jq -e '.bindings[]? | select(.role=="roles/compute.osAdminLogin") | .members[] | select(startswith("serviceAccount:github-deploy@"))' >/dev/null \
+            || { echo "::error::Brak roli osAdminLogin dla github-deploy: deploy.yml nie zaloguje się na maszynę"; exit 1; }
+          {
+            echo "### Odtworzono"
+            echo "- \`tofu apply\`: ${SECONDS_APPLY} s"
+            echo "- maszyna: RUNNING, deletion_protection: True, osAdminLogin dla github-deploy: jest"
+            echo "- dalej: \`gh workflow run deploy.yml\` (oczekiwane changed=0), test alertu na Slacku,"
+            echo "  potem usunięcie snapshotu bezpieczeństwa"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ostrzeżenie po błędzie
+        if: failure()
+        run: |
+          {
+            echo "### ⚠️ Odtworzenie nie powiodło się"
+            echo "Sprawdź maszynę: \`gcloud compute instances describe wazuh --zone=$ZONE --format='value(status,deletionProtection)'\`"
+            echo "Jeśli istnieje bez ochrony: \`cd tofu && tofu apply\` (kod mówi deletion_protection = true)."
+            echo "Snapshot bezpieczeństwa (jeśli powstał) jest na liście: \`gcloud compute snapshots list --filter=labels.purpose=safety\`"
+          } >> "$GITHUB_STEP_SUMMARY"
