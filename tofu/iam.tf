@@ -58,6 +58,12 @@ resource "google_compute_instance_iam_member" "github_deploy_os_admin" {
   zone          = google_compute_instance.wazuh.zone
   role          = "roles/compute.osAdminLogin"
   member        = google_service_account.github_deploy.member
+
+  lifecycle {
+    # Uprawnienie znika razem z maszyną, a nazwa nowej jest taka sama:
+    # bez tego OpenTofu nie nadałby go ponownie w tym samym przebiegu (sprawdzone testem 13.12.2026).
+    replace_triggered_by = [google_compute_instance.wazuh.id]
+  }
 }
 
 # --- tofu plan w pull requestach: osobna pula i konto TYLKO DO ODCZYTU ---
