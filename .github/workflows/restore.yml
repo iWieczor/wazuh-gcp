@@ -1,0 +1,130 @@
+name: Odtworzenie ze snapshotu
+
+# Uruchamiane ręcznie z main:  gh workflow run restore.yml [-f snapshot=NAZWA]
+# Odtwarza maszynę Wazuha z dyskiem ze snapshotu (domyślnie: najnowszy nocny).
+#   plan  → zatwierdzenie #1 w "infra" (decyzja o odtworzeniu), plan w podsumowaniu przebiegu
+#   apply → zatwierdzenie #2 w "infra" (plan przeczytany)
+# prevent_destroy zostaje w repo (chroni zwykłe PR-y); ten workflow świadomie wyłącza go
+# tylko w swojej kopii roboczej na runnerze.
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot:
+        description: "Nazwa snapshotu (puste = najnowszy nocny)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: infra      # zatwierdzenie #1; pula github-apply przyjmuje token tylko z "infra" i z main
+    permissions:
+      contents: read
+      id-token: write       # token OIDC dla WIF (pula github-apply)
+    outputs:
+      snapshot: ${{ steps.snap.outputs.name }}
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1.0.8
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+
+      - name: Logowanie do GCP (zmiany)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-apply/providers/github
+          service_account: tofu-apply@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+
+      # Wartość z formularza trafia do skryptu przez env, nie przez ${{ }} w treści skryptu:
+      # inaczej wpisany tekst stałby się częścią kodu powłoki (script injection).
+      - name: Wybór snapshotu
+        id: snap
+        env:
+          INPUT: ${{ inputs.snapshot }}
+        run: |
+          if [ -n "$INPUT" ]; then
+            name="$INPUT"
+          else
+            name=$(gcloud compute snapshots list --filter="autoCreated=true" \
+              --sort-by=~creationTimestamp --limit=1 --format="value(name)")
+          fi
+          [[ "$name" =~ ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$ ]] \
+            || { echo "::error::Niepoprawna lub pusta nazwa snapshotu: '$name'"; exit 1; }
+          created=$(gcloud compute snapshots describe "$name" --format="value(creationTimestamp)") \
+            || { echo "::error::Snapshot $name nie istnieje"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Odtworzenie ze snapshotu \`$name\`"
+            echo "Utworzony: $created. Alerty po tym momencie przepadną (RPO)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Dokładnie jedna linia prevent_destroy = true; po zmianie diff musi mieć 1 usuniętą i 1 dodaną linię.
+      # Gdyby ktoś zmienił kod (np. drugi prevent_destroy), workflow się zatrzyma zamiast zgadywać.
+      - name: Zdjęcie prevent_destroy (tylko w tej kopii)
+        run: |
+          n=$(grep -cE '^\s*prevent_destroy\s*=\s*true\b' main.tf || true)
+          [ "$n" -eq 1 ] || { echo "::error::Oczekiwano 1 linii prevent_destroy = true w main.tf, jest $n"; exit 1; }
+          sed -i -E 's/^(\s*prevent_destroy\s*=\s*)true\b/\1false/' main.tf
+          [ "$(git diff --numstat -- main.tf)" = "$(printf '1\t1\ttofu/main.tf')" ] \
+            || { echo "::error::Nieoczekiwana zmiana w main.tf"; git diff; exit 1; }
+          git diff -- main.tf
+
+      - name: Init
+        run: tofu init -input=false
+
+      - name: Plan
+        env:
+          SNAP: ${{ steps.snap.outputs.name }}
+        run: |
+          tofu plan -input=false -no-color \
+            -replace=google_compute_instance.wazuh \
+            -var "wazuh_boot_snapshot=global/snapshots/$SNAP" \
+            -out=tfplan
+          tofu show -no-color tfplan > plan.txt
+
+      # Bezpiecznik: plan może usuwać TYLKO maszynę i zasoby od niej zależne (replace_triggered_by).
+      # Cokolwiek innego do usunięcia (sieć, konta, pule WIF) = błąd w kodzie lub stanie, nie odtwarzamy.
+      - name: Kontrola planu (co zostanie usunięte)
+        run: |
+          allowed='google_compute_instance.wazuh
+          google_compute_disk_resource_policy_attachment.wazuh_snapshots
+          google_compute_instance_iam_member.github_deploy_os_admin'
+          deleted=$(tofu show -json tfplan \
+            | jq -r '.resource_changes[] | select(.change.actions | index("delete")) | .address' | sort)
+          echo "Do usunięcia (i ponownego utworzenia):"; echo "$deleted"
+          unexpected=$(comm -23 <(echo "$deleted") <(echo "$allowed" | sed 's/^ *//' | sort))
+          [ -z "$unexpected" ] || { echo "::error::Plan usuwa coś poza maszyną: $unexpected"; exit 1; }
+          echo "$deleted" | grep -qx 'google_compute_instance.wazuh' \
+            || { echo "::error::Plan nie odtwarza maszyny"; exit 1; }
+
+      - name: Plan w podsumowaniu
+        run: |
+          {
+            echo "<details><summary>Pełny plan</summary>"
+            echo
+            echo '```'
+            cat plan.txt
+            echo '```'
+            echo "</details>"
+            echo
+            grep -E '^Plan:' plan.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Plan zawiera stan jawnym tekstem (jak w tofu.yml): krótka retencja.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: restore-tfplan
+          path: tofu/tfplan
+          retention-days: 1
