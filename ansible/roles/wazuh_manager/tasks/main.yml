@@ -10,7 +10,9 @@
     path: /swapfile
     mode: "0600"
 
-- name: Sformatuj i włącz swap
+# Nie handler: swap musi działać PRZED instalacją Wazuha (indexer przy 8 GB RAM),
+# a handlery wykonują się dopiero na końcu playa albo przy flush_handlers.
+- name: Sformatuj i włącz swap  # noqa: no-handler
   ansible.builtin.shell: mkswap /swapfile && swapon /swapfile
   when: swapfile.changed
   changed_when: true

@@ -1,3 +1,5 @@
-profile: basic
+profile: production
 skip_list:
+  # Zmienne roli wazuh_manager mają prefiks wazuh_, a nie wazuh_manager_:
+  # te same nazwy (np. wazuh_registration_password) są w group_vars i w repo Inkwell.
   - var-naming[no-role-prefix]
