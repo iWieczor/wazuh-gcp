@@ -278,6 +278,7 @@ jobs:
   deploy:
     needs: apply
     uses: ./.github/workflows/deploy.yml
+    secrets: inherit   # deploy.yml potrzebuje ANSIBLE_VAULT_PASSWORD; wywołany workflow nie dostaje sekretów sam z siebie
     permissions:
       contents: read
       id-token: write   # deploy.yml loguje się przez WIF; wywołany workflow nie dostanie więcej, niż mu tu damy
