@@ -20,4 +20,9 @@ updates:
       prefix: ci
     groups:
       ansible:
-        patterns: [ "*" ]
+        patterns: ["*"]
+    # ansible-core 2.22+ wymaga Pythona >= 3.13, a runnery ubuntu-24.04 mają 3.12.
+    # Usuń ten wyjątek po przejściu CI na Pythona 3.13 (setup-python albo nowszy runner).
+    ignore:
+      - dependency-name: ansible-core
+        versions: [">=2.22"]
