@@ -31,7 +31,7 @@ i konfigurację agentów.
 | Maszyna | `e2-custom-4-8192`: 4 vCPU i 8 GB RAM (oficjalne minimum all-in-one), 60 GB `pd-balanced`, swap 4 GB |
 | Firewall | 1514/1515 tylko z podsieci klastra `10.10.0.0/24`; 22 i 443 tylko z zakresu IAP `35.235.240.0/20` |
 | Dostęp administracyjny | wyłącznie tunel IAP, autoryzacja przez IAM Google, bez publicznego SSH i panelu |
-| Rejestracja agentów | wymagane hasło (`authd.pass`); agent o tej samej nazwie zastępuje stary wpis, więc odbudowa klastra nie zostawia duplikatów |
+| Rejestracja agentów | wymagane hasło (`authd.pass`); agent o tej samej nazwie zastępuje stary wpis tylko wtedy, gdy stary jest rozłączony od ponad 5 min (`agents_disconnection_time` 2m + `disconnected_time` 5m), więc odbudowa nie zostawia duplikatów, a hasło nie pozwala przejąć działającego agenta |
 | Sekrety | Ansible Vault (AES-256), osobne hasło dla tego repo |
 
 ## Co jest monitorowane

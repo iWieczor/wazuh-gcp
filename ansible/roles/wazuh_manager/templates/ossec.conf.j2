@@ -18,7 +18,9 @@
     <email_to>recipient@example.wazuh.com</email_to>
     <email_maxperhour>12</email_maxperhour>
     <email_log_source>alerts.log</email_log_source>
-    <agents_disconnection_time>15m</agents_disconnection_time>
+    <!-- Krótko, bo od tego liczy się disconnected_time w <auth><force>: -->
+    <!-- odbudowany węzeł rejestruje się ponownie po ok. 2m + 5m.         -->
+    <agents_disconnection_time>2m</agents_disconnection_time>
     <agents_disconnection_alert_time>0</agents_disconnection_alert_time>
     <update_check>yes</update_check>
   </global>
@@ -298,9 +300,12 @@
     <ssl_manager_cert>etc/sslmanager.cert</ssl_manager_cert>
     <ssl_manager_key>etc/sslmanager.key</ssl_manager_key>
     <ssl_auto_negotiate>no</ssl_auto_negotiate>
+    <!-- Zastąpić można tylko agenta rozłączonego od ponad 5 min.         -->
+    <!-- Bez tego hasło rejestracji pozwala przejąć tożsamość działającego -->
+    <!-- agenta (np. root na workerze rejestruje się jako k3s-master).     -->
     <force>
       <enabled>yes</enabled>
-      <disconnected_time enabled="no">0</disconnected_time>
+      <disconnected_time enabled="yes">5m</disconnected_time>
       <after_registration_time>0</after_registration_time>
       <key_mismatch>yes</key_mismatch>
     </force>
