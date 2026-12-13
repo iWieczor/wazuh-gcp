@@ -465,13 +465,11 @@ w regionie maszyny. Krócej niż retencja alertów (30 dni), bo snapshot zawiera
 Snapshoty są przyrostowe: kolejne zajmują tylko zmienione bloki. Zatrzymana maszyna też dostaje
 snapshot (dysk istnieje niezależnie od maszyny).
 
-- `on_source_disk_delete = KEEP_AUTO_SNAPSHOTS`: po usunięciu dysku (np. `-replace`) snapshoty zostają,
-  bo właśnie wtedy są potrzebne. Usuwa się je wtedy ręcznie.
+- `on_source_disk_delete = APPLY_RETENTION_POLICY`: po usunięciu dysku (np. `-replace`) jego snapshoty
+  zostają do końca zwykłej retencji (7 dni), więc jest z czego odtworzyć, a potem znikają same.
 - Snapshot działającej maszyny jest *crash-consistent* (stan jak po nagłym wyłączeniu prądu).
   Indexer zwykle się z niego podnosi, ale bez gwarancji.
 - Odtworzenie: „Odbudowa maszyny” wyżej (test 13.12.2026).
-- Po odtworzeniu snapshoty **starego** dysku nie podlegają już retencji (`KEEP_AUTO_SNAPSHOTS`
-  dotyczy dysku, którego nie ma), więc usuwa się je ręcznie.
 
 Lista snapshotów:
 ```bash
