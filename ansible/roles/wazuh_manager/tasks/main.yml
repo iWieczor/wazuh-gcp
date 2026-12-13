@@ -41,29 +41,6 @@
   poll: 30
 
 # --- rejestracja agentów ---
-- name: Czy w ossec.conf jest blok <force>
-  ansible.builtin.command: grep -c "<force>" /var/ossec/etc/ossec.conf
-  register: force_count
-  changed_when: false
-  failed_when: force_count.rc > 1
-  check_mode: false   # tylko odczyt: także przy --check, inaczej stdout jest puste
-
-- name: Ustawienia <force> (popraw istniejący blok)
-  ansible.builtin.replace:
-    path: /var/ossec/etc/ossec.conf
-    regexp: '<force>[\s\S]*?</force>'
-    replace: "{{ wazuh_force_block }}"
-  when: force_count.stdout | int > 0
-  notify: Restart wazuh-manager
-
-- name: Ustawienia <force> (dopisz w sekcji <auth>)
-  ansible.builtin.replace:
-    path: /var/ossec/etc/ossec.conf
-    regexp: '^( *)</auth>'
-    replace: '    {{ wazuh_force_block }}\n\g<1></auth>'
-  when: force_count.stdout | int == 0
-  notify: Restart wazuh-manager
-
 - name: Hasło rejestracji agentów
   ansible.builtin.copy:
     content: "{{ wazuh_registration_password }}"
@@ -73,49 +50,6 @@
     mode: "0640"
   no_log: true
   when: wazuh_registration_password | length > 0
-  notify: Restart wazuh-manager
-
-- name: Wymagaj hasła przy rejestracji
-  ansible.builtin.replace:
-    path: /var/ossec/etc/ossec.conf
-    regexp: "<use_password>no</use_password>"
-    replace: "<use_password>yes</use_password>"
-  when: wazuh_registration_password | length > 0
-  notify: Restart wazuh-manager
-
-# --- powiadomienia na Slacku ---
-# Osobna sekcja <ossec_config> na końcu pliku, między znacznikami: blockinfile
-# zarządza tylko tym fragmentem i nie rusza reszty ossec.conf.
-- name: Powiadomienia na Slacku
-  ansible.builtin.blockinfile:
-    path: /var/ossec/etc/ossec.conf
-    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: slack -->"
-    block: |
-      <ossec_config>
-        <integration>
-          <name>slack</name>
-          <hook_url>{{ wazuh_slack_webhook_url }}</hook_url>
-          <level>{{ wazuh_slack_alert_level }}</level>
-          <alert_format>json</alert_format>
-        </integration>
-      </ossec_config>
-    state: "{{ 'present' if wazuh_slack_webhook_url | length > 0 else 'absent' }}"
-  no_log: true   # adres webhooka to sekret: nie pokazujemy go w logach CI ani w --diff
-  notify: Restart wazuh-manager
-
-# --- zajętość dysku serwera: df -P co 6 min, reguła 100140 w wazuh/rules ---
-- name: Monitorowanie zajętości dysku (df -P)
-  ansible.builtin.blockinfile:
-    path: /var/ossec/etc/ossec.conf
-    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: disk -->"
-    block: |
-      <ossec_config>
-        <localfile>
-          <log_format>command</log_format>
-          <command>df -P</command>
-          <frequency>360</frequency>
-        </localfile>
-      </ossec_config>
   notify: Restart wazuh-manager
 
 # --- grupy agentów i ich wspólna konfiguracja ---
@@ -135,14 +69,26 @@
     validate: /var/ossec/bin/verify-agent-conf -f %s
   loop: "{{ wazuh_agent_groups }}"
 
-# Restart po zmianach w ossec.conf od razu: błąd w regułach niżej przerwałby
+# Restart po zmianie authd.pass od razu: błąd w konfiguracji niżej przerwałby
 # playbook, a następny przebieg nie wiedziałby już, że restart był potrzebny.
-- name: Zastosuj zmiany w ossec.conf przed wgraniem reguł
+- name: Zastosuj zmianę hasła rejestracji przed wgraniem konfiguracji
   ansible.builtin.meta: flush_handlers
 
-# --- własne dekodery i reguły: wgraj, sprawdź, a po błędzie przywróć poprzednie ---
-- name: Dekodery i reguły
+# --- ossec.conf, dekodery i reguły: wgraj, sprawdź, a po błędzie przywróć poprzednie ---
+- name: Konfiguracja managera, dekodery i reguły
   block:
+    - name: Plik ossec.conf z szablonu
+      ansible.builtin.template:
+        src: ossec.conf.j2
+        dest: /var/ossec/etc/ossec.conf
+        owner: root
+        group: wazuh
+        mode: "0660"
+        backup: true
+      register: wazuh_ossec_conf
+      no_log: "{{ wazuh_hide_secrets }}"   # szablon zawiera adres webhooka Slacka
+      notify: Restart wazuh-manager
+
     # dekodery przed regułami: reguły odwołują się do dekoderów
     - name: Własne dekodery
       ansible.builtin.copy:
@@ -178,12 +124,17 @@
         remote_src: true
         src: "{{ item.backup_file }}"
         dest: "{{ item.dest }}"
-        owner: wazuh
-        group: wazuh
-        mode: "0660"
-      loop: "{{ [wazuh_decoders_copy | default({}), wazuh_rules_copy | default({})] | selectattr('backup_file', 'defined') | list }}"
+        mode: preserve   # te same uprawnienia co kopia zapasowa, czyli co plik przed zmianą
+      loop: "{{ wazuh_config_copies | selectattr('backup_file', 'defined') | list }}"
       loop_control:
         label: "{{ item.dest }}"
+      vars:
+        # wynik każdego kopiowania z bloku wyżej; backup_file jest tylko przy plikach,
+        # które zostały zmienione, więc przywracamy wyłącznie te
+        wazuh_config_copies:
+          - "{{ wazuh_ossec_conf | default({}) }}"
+          - "{{ wazuh_decoders_copy | default({}) }}"
+          - "{{ wazuh_rules_copy | default({}) }}"
 
     - name: Przerwij wdrożenie
       ansible.builtin.fail:
