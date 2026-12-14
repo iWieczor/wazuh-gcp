@@ -1,6 +1,9 @@
 wazuh_swap_size: 4G
 wazuh_agent_groups: []
 wazuh_registration_password: ""
+# Hasło użytkownika admin (indexer i panel). Puste = rola nie zmienia hasła
+# (CI: brak Vaulta). Na serwerze z Vaulta: group_vars/all/main.yml.
+wazuh_admin_password: ""
 
 # Powiadomienia na Slacku (pusty adres = integracja wyłączona i usunięta z ossec.conf)
 wazuh_slack_webhook_url: ""
@@ -21,6 +24,7 @@ wazuh_alerts_retention_days: 30
 
 wazuh_indexer_url: https://127.0.0.1:9200   # certyfikat indexera jest wystawiony na 127.0.0.1, nie localhost
 wazuh_indexer_certs: /etc/wazuh-indexer/certs
+wazuh_passwords_tool: /usr/share/wazuh-indexer/plugins/opensearch-security/tools/wazuh-passwords-tool.sh
 wazuh_ism_policy_id: wazuh-alerts-retention
 wazuh_ism_policy:
   policy:
