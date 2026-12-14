@@ -32,6 +32,26 @@ variable "github_repo" {
   type        = string
 }
 
+# Nazwa repo może się zwolnić (zmiana nazwy, usunięcie) i trafić do kogoś innego.
+# Liczbowe ID nadaje GitHub, nigdy się nie zmieniają ani nie są używane ponownie.
+variable "github_repo_id" {
+  description = "Liczbowe ID repozytorium (gh api repos/OWNER/REPO --jq .id)"
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repo_id))
+    error_message = "github_repo_id: same cyfry."
+  }
+}
+
+variable "github_owner_id" {
+  description = "Liczbowe ID właściciela repozytorium (gh api repos/OWNER/REPO --jq .owner.id)"
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "github_owner_id: same cyfry."
+  }
+}
+
 variable "wazuh_subnet_cidr" {
   description = "Podsieć Wazuha; nie może nakładać się na sieci połączone peeringiem"
   type        = string

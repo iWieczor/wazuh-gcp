@@ -23,6 +23,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   # Ograniczenie gałęzi jest też w ustawieniach środowiska w GitHubie; tu jest drugą warstwą.
   attribute_condition = join(" && ", [
     "assertion.repository=='${var.github_repo}'",
+    "assertion.repository_id=='${var.github_repo_id}'",
+    "assertion.repository_owner_id=='${var.github_owner_id}'",
     "assertion.environment=='wazuh'",
     "assertion.ref=='refs/heads/main'",
   ])
@@ -85,6 +87,8 @@ resource "google_iam_workload_identity_pool_provider" "github_plan" {
   # PR-y z tego repo oraz push do main (plan przed zatwierdzeniem apply)
   attribute_condition = join(" && ", [
     "assertion.repository=='${var.github_repo}'",
+    "assertion.repository_id=='${var.github_repo_id}'",
+    "assertion.repository_owner_id=='${var.github_owner_id}'",
     "(assertion.event_name=='pull_request' || (assertion.event_name=='push' && assertion.ref=='refs/heads/main'))",
   ])
 
@@ -139,6 +143,8 @@ resource "google_iam_workload_identity_pool_provider" "github_apply" {
   }
   attribute_condition = join(" && ", [
     "assertion.repository=='${var.github_repo}'",
+    "assertion.repository_id=='${var.github_repo_id}'",
+    "assertion.repository_owner_id=='${var.github_owner_id}'",
     "assertion.ref=='refs/heads/main'",
     "assertion.environment=='infra'",
   ])
