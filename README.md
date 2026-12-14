@@ -258,9 +258,10 @@ ansible-inventory --graph
 ansible localhost -m debug -a "msg={{ wazuh_registration_password | length }}"   # długość hasła, nie jego treść
 ```
 
-`vault.yml` zawiera dwa sekrety:
+`vault.yml` zawiera trzy sekrety:
 - `vault_wazuh_registration_password`: to samo hasło rejestracji agentów co w Vaulcie repozytorium Inkwell,
-- `vault_wazuh_slack_webhook_url`: adres webhooka Slacka (sekcja „Powiadomienia”).
+- `vault_wazuh_slack_webhook_url`: adres webhooka Slacka (sekcja „Powiadomienia”),
+- `vault_wazuh_admin_password`: hasło użytkownika `admin` panelu i indexera (sekcja „Panel”).
 
 Edycja: `EDITOR=nano ansible-vault edit inventory/group_vars/all/vault.yml`.
 
@@ -392,11 +393,11 @@ gcloud compute start-iap-tunnel wazuh 443 --local-host-port=localhost:8443 \
 ```
 Następnie `https://localhost:8443`, użytkownik `admin`. Certyfikat jest self-signed, więc przeglądarka ostrzeże.
 
-Hasło `admin` generuje instalator. Odczyt:
-```bash
-gcloud compute ssh wazuh --tunnel-through-iap --project="$WAZUH_PROJECT" --zone="$WAZUH_ZONE" \
-  -- "sudo tar -O -xf /root/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt" | grep -A1 "'admin'"
-```
+Hasło `admin` jest w Vaulcie (`vault_wazuh_admin_password`) i w menedżerze haseł właściciela.
+Instalator losuje własne, ale każdy przebieg `manager.yml` sprawdza hasło przez API indexera
+(`/_plugins/_security/authinfo`): 200 = zgodne, 401 = ustawia hasło z Vaulta narzędziem
+`wazuh-passwords-tool.sh`, które aktualizuje też Filebeat. Zmiana hasła = edycja Vaulta i PR.
+Hasło z `/root/wazuh-install-files.tar` jest po pierwszym deployu nieaktualne.
 
 ### Test reguły
 
@@ -517,7 +518,7 @@ Ręcznie (bez workflow): PR zdejmujący ochronę, potem
 `tofu apply -replace=google_compute_instance.wazuh -var "wazuh_boot_snapshot=global/snapshots/NAZWA"`, potem PR przywracający ochronę.
 
 **Od czystego obrazu** (historia alertów przepada): `tofu apply -replace=google_compute_instance.wazuh`,
-potem `ansible-playbook playbooks/manager.yml`. Instalator generuje nowe hasło `admin` i nowy certyfikat panelu.
+potem `ansible-playbook playbooks/manager.yml`. Instalator generuje nowy certyfikat panelu; hasło `admin` ustawia z Vaulta `manager.yml`.
 
 W obu przypadkach podpięcie harmonogramu snapshotów i rola `osAdminLogin` dla `github-deploy`
 są tworzone od nowa w tym samym przebiegu (`replace_triggered_by`: nazwa nowej maszyny jest taka sama,
