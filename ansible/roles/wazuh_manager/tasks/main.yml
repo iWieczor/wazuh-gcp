@@ -148,6 +148,9 @@
     state: started
     enabled: true
 
+- name: Hasło admin z Vaulta
+  ansible.builtin.import_tasks: admin_password.yml
+
 - name: Retencja alertów
   ansible.builtin.import_tasks: retention.yml
 
