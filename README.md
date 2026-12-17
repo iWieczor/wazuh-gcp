@@ -191,7 +191,9 @@ ze skradzionym `k3s.yaml`) z adresu spoza localhostu.
 - **Tożsamość nie odróżnia atakującego od automatyzacji.** Z `k3s.yaml` wszyscy są `system:admin`/`system:masters`,
   a CI i watchdog wołają `k3s kubectl` lokalnie na masterze, więc są tym samym użytkownikiem i tym samym certem
   (`credential-id`). Jedyny czysty wyróżnik to `sourceIPs`: automatyzacja = `127.0.0.1`, atak z zewnątrz = jego adres.
-  Adresu nie da się podrobić z sieci (TCP/TLS wymaga pakietu zwrotnego), a być `127.0.0.1` może tylko ktoś już
+  Uwaga: sourceIPs to lista [X-Forwarded-For…, X-Real-Ip, adres połączenia], a wszystko poza ostatnim wpisem ustawia 
+  klient nagłówkami. Dlatego reguły sprawdzają tylko ostatni wpis.
+  Ostatniego wpisu nie da się podrobić z sieci (TCP/TLS wymaga pakietu zwrotnego), a być `127.0.0.1` może tylko ktoś już
   na masterze — co łapią inne czujniki (logowanie SSH, FIM na `/etc/rancher/k3s`). Detekcja jest więc warstwowa.
 - **`kubectl exec` to `verb=get`** (websocket, k3s 1.37), nie `create`. Reguła kotwiczy na
   `objectRef.subresource=exec`, nigdy na verbie. Exec loguje też dwa etapy (`ResponseStarted` + `ResponseComplete`
