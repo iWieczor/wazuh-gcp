@@ -380,3 +380,35 @@
   rule: 536
   level: 0
   decoder: ossec
+
+- name: S1 exec do poda spoza localhostu (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"exec"}}
+  rule: 100150
+  level: 10
+  decoder: json
+
+- name: S2 odczyt sekretu spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"secrets","namespace":"inkwell","name":"wazuh-test-secret"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: S3 uprzywilejowany pod spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"wazuh-test-escape"},"requestObject":{"spec":{"containers":[{"name":"shell","securityContext":{"privileged":true}}]}}}
+  rule: 100152
+  level: 12
+  decoder: json
+
+- name: S4 utworzenie ClusterRoleBinding spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"clusterrolebindings","apiGroup":"rbac.authorization.k8s.io","name":"wazuh-test-admin"},"requestObject":{"roleRef":{"name":"cluster-admin"}}}
+  rule: 100153
+  level: 12
+  decoder: json

@@ -3,7 +3,7 @@ gcp_project: wazuh-lab-516914
 gcp_zone: europe-central2-a   # tunel IAP do SSH (group_vars/wazuh_managers)
 
 # Wazuh
-wazuh_agent_groups: [inkwell]
+wazuh_agent_groups: [inkwell, k3s-master]
 wazuh_registration_password: "{{ vault_wazuh_registration_password }}"
 wazuh_slack_webhook_url: "{{ vault_wazuh_slack_webhook_url }}"
 wazuh_admin_password: "{{ vault_wazuh_admin_password }}"

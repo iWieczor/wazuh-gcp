@@ -244,3 +244,69 @@
 </rule>
 
 </group>
+
+        <!-- Audyt API Kubernetesa (k3s), dekoder: json. Zakres ID 100150-100169.   -->
+        <!-- Sygnałem jest czynność; sourceIPs wycisza automatyzację z localhostu.   -->
+<group name="local,inkwell,k8s_audit,">
+
+<rule id="100150" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="objectRef.subresource">^exec$</field>
+    <field name="sourceIPs" negate="yes" type="pcre2">127\.0\.0\.1|::1</field>
+    <description>k3s: kubectl exec do poda spoza automatyzacji (IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1609</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+<rule id="100151" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="verb">^get$</field>
+    <field name="objectRef.resource">^secrets$</field>
+    <field name="responseStatus.code">^200$</field>
+    <field name="sourceIPs" negate="yes" type="pcre2">127\.0\.0\.1|::1</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
+    <description>k3s: odczyt sekretu ($(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1552.007</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+<rule id="100152" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="verb">^create$</field>
+    <field name="objectRef.resource">^pods$</field>
+    <field name="requestObject.spec.containers" type="pcre2">privileged['"]?\s*:\s*['"]?[Tt]rue</field>
+    <field name="sourceIPs" negate="yes" type="pcre2">127\.0\.0\.1|::1</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
+    <description>k3s: utworzono uprzywilejowany pod ($(objectRef.name)) spoza automatyzacji (IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1611</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+<rule id="100153" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="verb">^create$</field>
+    <field name="objectRef.resource">^clusterrolebindings$</field>
+    <field name="sourceIPs" negate="yes" type="pcre2">127\.0\.0\.1|::1</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
+    <description>k3s: utworzono ClusterRoleBinding ($(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1098</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+</group>
