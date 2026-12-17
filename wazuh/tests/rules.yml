@@ -438,3 +438,37 @@
   rule: 100151
   level: 10
   decoder: json
+
+# --- uprzywilejowane kontenery w dowolnym workloadzie ---
+
+- name: S3 Deployment z uprzywilejowanym kontenerem (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"inkwell","name":"wazuh-test-escape","apiGroup":"apps"},"requestObject":{"kind":"Deployment","spec":{"template":{"spec":{"containers":[{"name":"shell","image":"busybox","securityContext":{"privileged":true}}]}}}},"responseStatus":{"code":201}}
+  rule: 100152
+  level: 12
+  decoder: json
+
+- name: S3 DaemonSet z uprzywilejowanym kontenerem (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"daemonsets","namespace":"kube-system","name":"wazuh-test-ds","apiGroup":"apps"},"requestObject":{"kind":"DaemonSet","spec":{"template":{"spec":{"containers":[{"name":"shell","image":"busybox","securityContext":{"privileged":true}}]}}}},"responseStatus":{"code":201}}
+  rule: 100152
+  level: 12
+  decoder: json
+
+- name: S3 pod z uprzywilejowanym initContainerem (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"wazuh-test-init"},"requestObject":{"kind":"Pod","spec":{"initContainers":[{"name":"init","image":"busybox","securityContext":{"privileged":true}}],"containers":[{"name":"app","image":"busybox"}]}},"responseStatus":{"code":201}}
+  rule: 100152
+  level: 12
+  decoder: json
+
+- name: S3 patch Deploymentu dodający privileged (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"inkwell","name":"web","apiGroup":"apps"},"requestObject":{"spec":{"template":{"spec":{"containers":[{"name":"web","securityContext":{"privileged":true}}]}}}},"responseStatus":{"code":200}}
+  rule: 100152
+  level: 12
+  decoder: json
