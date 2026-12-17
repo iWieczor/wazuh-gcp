@@ -49,6 +49,10 @@ rozsyłana przez managera automatycznie:
     (błędy 4xx/5xx, próby SQL injection, XSS, path traversal, skanery). Sondy `kube-probe` są pomijane (reguła 31108, poziom 0);
 - domyślnie w Wazuhu: logowania SSH, audyt konfiguracji systemu (SCA), podatności pakietów,
   rozłączenie agenta (reguła 504; tak wykrywamy też awarię całego węzła).
+- **audyt API Kubernetesa** (kube-apiserver k3s): zdarzenia audytu w formacie JSON, zbierane z mastera
+    (grupa agentów `k3s-master`, [`wazuh/shared/k3s-master/agent.conf`](wazuh/shared/k3s-master/agent.conf)).
+    Polityka audytu jest po stronie Inkwella (rola `k3s_server`). Tak wykrywamy działania w API, których
+    nie widać ani w gunicornie, ani w journaldzie: exec do podów, odczyt sekretów, uprzywilejowane pody, zmiany RBAC.
 
 ### Własne dekodery
 
@@ -141,6 +145,20 @@ Reguły korelujące dla logów aplikacji (100113, 100116, 100118) mają opcję `
 czyli zliczają zdarzenia ze wszystkich agentów razem. Pody `web` działają na kilku węzłach, a liczy się
 ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa tylko na masterze.
 
+**Audyt API Kubernetesa** (dekoder wbudowany `json`, grupa `k8s_audit`, zakres ID 100150–100169)
+
+| ID | Poziom | Zdarzenie | MITRE ATT&CK |
+|---|---|---|---|
+| 100150 | 10 | `kubectl exec`/`attach` do poda z adresu spoza automatyzacji | T1609 |
+| 100151 | 10 | udany odczyt sekretu (`code 200`) spoza automatyzacji | T1552.007 |
+| 100152 | 12 | utworzenie uprzywilejowanego poda spoza automatyzacji | T1611 |
+| 100153 | 12 | utworzenie `ClusterRoleBinding` spoza automatyzacji | T1098 |
+
+Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
+i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji** (localhost), a wykluczenie
+`system:serviceaccount`/`system:node` odsiewa kontrolery. Zostaje `system:admin` (człowiek lub atakujący
+ze skradzionym `k3s.yaml`) z adresu spoza localhostu.
+
 ### Pułapki znalezione przy pisaniu reguł
 
 - **Pre-dekoder Wazuha źle tnie znacznik czasu containerd.** Linie w `/var/log/containers/` zaczynają się od
@@ -170,6 +188,21 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 - **Log dostępowy gunicorna domyślnie zawiera adres Traefika, nie klienta.** Wbudowane reguły webowe widziały
     więc wszystkich klientów pod jednym adresem, a `firewall-drop` zablokowałby Traefika. Inkwell podmienia adres
     w `gunicorn.conf.py` na ostatni wpis `X-Forwarded-For`.
+- **Tożsamość nie odróżnia atakującego od automatyzacji.** Z `k3s.yaml` wszyscy są `system:admin`/`system:masters`,
+  a CI i watchdog wołają `k3s kubectl` lokalnie na masterze, więc są tym samym użytkownikiem i tym samym certem
+  (`credential-id`). Jedyny czysty wyróżnik to `sourceIPs`: automatyzacja = `127.0.0.1`, atak z zewnątrz = jego adres.
+  Adresu nie da się podrobić z sieci (TCP/TLS wymaga pakietu zwrotnego), a być `127.0.0.1` może tylko ktoś już
+  na masterze — co łapią inne czujniki (logowanie SSH, FIM na `/etc/rancher/k3s`). Detekcja jest więc warstwowa.
+- **`kubectl exec` to `verb=get`** (websocket, k3s 1.37), nie `create`. Reguła kotwiczy na
+  `objectRef.subresource=exec`, nigdy na verbie. Exec loguje też dwa etapy (`ResponseStarted` + `ResponseComplete`
+  z tym samym `auditID`) — żeby nie dublować alertu, `ResponseStarted` jest w `omitStages` polityki,
+  a reguły pinują `stage=ResponseComplete`.
+- **Pola zagnieżdżone Wazuh trzyma jako string w zapisie repr Pythona** (apostrofy, `True`), nie JSON-owym.
+  Co gorsza `wazuh-logtest` w fazie 2 pokazuje właśnie ten repr, a reguła dopasowuje do wartości przechowywanej
+  (cudzysłowy, `true`). Wzorce na `requestObject.*` muszą więc być odporne na cudzysłów i wielkość liter,
+  np. `privileged['"]?\s*:\s*['"]?[Tt]rue`. `sourceIPs` to też string-tablica (`['IP']`) dopasowywana `pcre2`.
+- **Limit ~64 KB na zdarzenie.** Duży `requestObject` poda (deployment z wieloma kontenerami) może zostać ucięty,
+  wtedy parser JSON go nie odczyta i reguła 100152 cicho nie zadziała.
 
 ## Struktura repozytorium
 
@@ -468,6 +501,9 @@ Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
 
 ## Odbudowa
 
+Test pełnej odbudowy (teardown + `site.yml`, 17.12.2026): detekcja audytu API wróciła automatycznie —
+polityka z roli `k3s_server`, master sam dołączył do grupy `k3s-master`, S1–S4 ponownie wykryte bez ręcznych kroków.
+
 ### Ochrona przed usunięciem
 
 Maszyna Wazuha (z historią alertów na dysku) ma dwie warstwy ochrony:
@@ -675,6 +711,10 @@ przerwie część z nich przepada.
   Ruch z internetu wchodzi tylko przez mastera, a workery nie odpowiadają na 80/443,
 - logi logowania do aplikacji (`blog/signals.py`): sygnały `user_login_failed` i `user_logged_in`,
   JSON z polami `event`, `srcuser`, `srcip`, bez haseł, z testami.
+- polityka audytu API w roli `k3s_server` (drop-in `config.yaml.d/audit.yaml` + `audit-policy.yaml`,
+  handler restartujący k3s); `ci.yml` nie uruchamia `k3s.yml`, więc po zmianie polityki trzeba raz
+  ręcznie `ansible-playbook playbooks/k3s.yml`,
+- master dołącza do grupy `k3s-master` (`wazuh_agent_group: "inkwell,k3s-master"` w `group_vars/role_k3s_master.yml`).
 
 ## Dalsze kroki
 
@@ -696,5 +736,6 @@ przerwie część z nich przepada.
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
+- wyciszenia SAR-ów (subjectaccessreviews/tokenreviews)
 - automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie `wazuh/VERSION`
   bez aktualizacji serwera kończy deploy błędem, a sama aktualizacja wymaga `apt-mark unhold` i ręcznej procedury.
