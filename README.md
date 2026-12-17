@@ -150,7 +150,7 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 | ID | Poziom | Zdarzenie | MITRE ATT&CK |
 |---|---|---|---|
 | 100150 | 10 | `kubectl exec`/`attach` do poda z adresu spoza automatyzacji | T1609 |
-| 100151 | 10 | udany odczyt sekretu (`code 200`) spoza automatyzacji | T1552.007 |
+| 100151 | 10 | udany odczyt sekretów (get, list, watch; code 200) spoza automatyzacji | T1552.007 |
 | 100152 | 12 | utworzenie uprzywilejowanego poda spoza automatyzacji | T1611 |
 | 100153 | 12 | utworzenie `ClusterRoleBinding` spoza automatyzacji | T1098 |
 
