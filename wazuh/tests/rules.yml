@@ -412,3 +412,29 @@
   rule: 100153
   level: 12
   decoder: json
+
+# --- odczyt sekretów przez list/watch (kubectl get secrets, -A, -w) ---
+
+- name: S2 list sekretów w namespace spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/inkwell/secrets","verb":"list","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"secrets","namespace":"inkwell","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: S2 list sekretów ze wszystkich namespace'ów (-A) spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/secrets?limit=500","verb":"list","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: S2 watch sekretów spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/inkwell/secrets?watch=true","verb":"watch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"secrets","namespace":"inkwell","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
