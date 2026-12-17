@@ -381,10 +381,10 @@
   level: 0
   decoder: ossec
 
-- name: S1 exec do poda spoza localhostu (atak)
+- name: S1 exec z podrobionym X-Forwarded-For 127.0.0.1 nadal jest atakiem
   logs:
     - |-
-      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"exec"}}
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["127.0.0.1","91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"exec"}}
   rule: 100150
   level: 10
   decoder: json
