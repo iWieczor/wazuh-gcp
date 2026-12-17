@@ -151,7 +151,7 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 |---|---|---|---|
 | 100150 | 10 | `kubectl exec`/`attach` do poda z adresu spoza automatyzacji | T1609 |
 | 100151 | 10 | udany odczyt sekretów (get, list, watch; code 200) spoza automatyzacji | T1552.007 |
-| 100152 | 12 | utworzenie uprzywilejowanego poda spoza automatyzacji | T1611 |
+| 100152 | 12 | uprzywilejowany kontener (także initContainers) w podzie, Deploymencie, DaemonSecie, StatefulSecie, ReplicaSecie, Jobie lub CronJobie, przy create/update/patch, spoza automatyzacji | T1611 |
 | 100153 | 12 | utworzenie `ClusterRoleBinding` spoza automatyzacji | T1098 |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
@@ -205,6 +205,7 @@ ze skradzionym `k3s.yaml`) z adresu spoza localhostu.
   np. `privileged['"]?\s*:\s*['"]?[Tt]rue`. `sourceIPs` to też string-tablica (`['IP']`) dopasowywana `pcre2`.
 - **Limit ~64 KB na zdarzenie.** Duży `requestObject` poda (deployment z wieloma kontenerami) może zostać ucięty,
   wtedy parser JSON go nie odczyta i reguła 100152 cicho nie zadziała.
+- Pody z workloadów tworzą kontrolery z localhostu, więc człowieka widać tylko na etapie Deploymentu/Joba. Dlatego polityka audytu musi mieć poziom Request dla apps i batch, a reguła sprawdza surowy log (<match>), nie pola requestObject.*
 
 ## Struktura repozytorium
 
@@ -652,7 +653,7 @@ a nie zmianą w złym projekcie.
 
 Alerty od poziomu 12 (`wazuh_slack_alert_level`) trafiają na kanał `#wazuh-alerty` przez wbudowaną
 integrację Wazuha (`wazuh-integratord`, skrypt `/var/ossec/integrations/slack`) i Incoming Webhook Slacka.
-Dziś to reguły 100103, 100118, 100121 i 100130. Każdy alert to osobna wiadomość (integracja nie ma limitu
+Dziś to reguły 100103, 100118, 100121, 100130, 100140, 100152, 100153. Każdy alert to osobna wiadomość (integracja nie ma limitu
 jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w szum.
 
 - Adres webhooka jest w Vaulcie (`vault_wazuh_slack_webhook_url`). Kto go zna, może pisać na kanał,
