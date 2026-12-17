@@ -282,16 +282,21 @@
     <group>attack,</group>
 </rule>
 
+<!-- Uprzywilejowany kontener w dowolnym workloadzie i dowolnym miejscu specu  -->
+<!-- (containers, initContainers, template...). <match> sprawdza surową linię  -->
+<!-- JSON, więc nie zależy od ścieżki pola ani od zapisu tablic w Wazuhu.      -->
+<!-- Pody tworzone przez kontrolery (z localhostu) są wyciszone: człowieka     -->
+<!-- widać na etapie Deploymentu/DaemonSetu/Joba.                              -->
 <rule id="100152" level="12">
     <decoded_as>json</decoded_as>
     <field name="apiVersion">^audit\.k8s\.io</field>
     <field name="stage">^ResponseComplete$</field>
-    <field name="verb">^create$</field>
-    <field name="objectRef.resource">^pods$</field>
-    <field name="requestObject.spec.containers" type="pcre2">privileged['"]?\s*:\s*['"]?[Tt]rue</field>
+    <field name="verb">^create$|^update$|^patch$</field>
+    <field name="objectRef.resource">^pods$|^deployments$|^daemonsets$|^statefulsets$|^replicasets$|^jobs$|^cronjobs$</field>
+    <match type="pcre2">"privileged"\s*:\s*true\b</match>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
-    <description>k3s: utworzono uprzywilejowany pod ($(objectRef.name)) spoza automatyzacji (IP: $(sourceIPs))</description>
+    <description>k3s: uprzywilejowany kontener w $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) spoza automatyzacji ($(verb), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1611</id>
     </mitre>
