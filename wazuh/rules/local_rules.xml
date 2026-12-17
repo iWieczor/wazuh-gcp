@@ -270,12 +270,12 @@
     <decoded_as>json</decoded_as>
     <field name="apiVersion">^audit\.k8s\.io</field>
     <field name="stage">^ResponseComplete$</field>
-    <field name="verb">^get$</field>
+    <field name="verb">^(get|list|watch)$</field>
     <field name="objectRef.resource">^secrets$</field>
     <field name="responseStatus.code">^200$</field>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
-    <description>k3s: odczyt sekretu ($(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
+    <description>k3s: odczyt sekretów ($(verb) $(requestURI)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1552.007</id>
     </mitre>
