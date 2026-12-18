@@ -588,3 +588,87 @@
   rule: 100155
   level: 0
   decoder: json
+
+# --- RBAC: cztery drogi eskalacji, Helm bez zalewania Slacka ---
+
+- name: droga 2 - patch istniejącego ClusterRoleBindingu (dopisanie się do cluster-admin)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"clusterrolebindings","apiGroup":"rbac.authorization.k8s.io","name":"cluster-admin"},"requestObject":{"subjects":[{"kind":"User","name":"evil"}]},"responseStatus":{"code":200}}
+  rule: 100153
+  level: 12
+  decoder: json
+
+- name: droga 3 - RoleBinding do cluster-admin w kube-system
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"rolebindings","apiGroup":"rbac.authorization.k8s.io","namespace":"kube-system","name":"pwn"},"requestObject":{"roleRef":{"kind":"ClusterRole","name":"cluster-admin"},"subjects":[{"kind":"User","name":"evil"}]},"responseStatus":{"code":201}}
+  rule: 100153
+  level: 12
+  decoder: json
+
+- name: droga 3 - przejęty pod tworzy RoleBinding
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"rolebindings","apiGroup":"rbac.authorization.k8s.io","namespace":"inkwell","name":"pwn"},"requestObject":{"roleRef":{"kind":"ClusterRole","name":"admin"}},"responseStatus":{"code":201}}
+  rule: 100153
+  level: 12
+  decoder: json
+
+- name: droga 4 - patch ClusterRole (dopisanie uprawnień do istniejącej roli)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"clusterroles","apiGroup":"rbac.authorization.k8s.io","name":"view"},"requestObject":{"rules":[{"apiGroups":["*"],"resources":["*"],"verbs":["*"]}]},"responseStatus":{"code":200}}
+  rule: 100156
+  level: 12
+  decoder: json
+
+- name: droga 4 - nowa Role w inkwell
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"roles","apiGroup":"rbac.authorization.k8s.io","namespace":"inkwell","name":"read-secrets"},"requestObject":{"rules":[{"apiGroups":[""],"resources":["secrets"],"verbs":["get","list"]}]},"responseStatus":{"code":201}}
+  rule: 100156
+  level: 12
+  decoder: json
+
+- name: Helm patchuje ClusterRoleBinding chartu -> 100157 (panel, bez Slacka)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:serviceaccount:kube-system:helm-cert-manager"},"sourceIPs":["10.42.0.10"],"objectRef":{"resource":"clusterrolebindings","apiGroup":"rbac.authorization.k8s.io","name":"cert-manager-controller-issuers"},"responseStatus":{"code":200}}
+  rule: 100157
+  level: 10
+  decoder: json
+
+- name: Helm patchuje ClusterRole chartu -> 100157 (dziecko także 100156)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:serviceaccount:kube-system:helm-traefik"},"sourceIPs":["10.42.0.9"],"objectRef":{"resource":"clusterroles","apiGroup":"rbac.authorization.k8s.io","name":"traefik-kube-system"},"responseStatus":{"code":200}}
+  rule: 100157
+  level: 10
+  decoder: json
+
+- name: 9 zmian RBAC przez Helma to jeszcze nie seria (granica progu)
+  logs:
+    - repeat: 9
+      line: |-
+        {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:serviceaccount:kube-system:helm-cert-manager"},"sourceIPs":["10.42.0.10"],"objectRef":{"resource":"clusterroles","apiGroup":"rbac.authorization.k8s.io","name":"cert-manager-view"},"responseStatus":{"code":200}}
+  rule: 100157
+  level: 10
+  decoder: json
+
+- name: 10 zmian RBAC przez Helma to seria -> 100158 (jedna wiadomość na Slacku)
+  logs:
+    - repeat: 10
+      line: |-
+        {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:serviceaccount:kube-system:helm-cert-manager"},"sourceIPs":["10.42.0.10"],"objectRef":{"resource":"clusterroles","apiGroup":"rbac.authorization.k8s.io","name":"cert-manager-view"},"responseStatus":{"code":200}}
+  rule: 100158
+  level: 12
+  decoder: json
+
+- name: usunięcie ClusterRoleBindingu NIE jest eskalacją (świadomie bez alertu)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"delete","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"clusterrolebindings","apiGroup":"rbac.authorization.k8s.io","name":"old-binding"},"responseStatus":{"code":200}}
+  rule: null
+  level: null
+  decoder: json
