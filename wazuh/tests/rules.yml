@@ -483,3 +483,108 @@
   level: null
   decoder: json
 
+# --- konta serwisowe: przejęty pod ma alarmować, kontrolery i Helm nie ---
+
+- name: przejęty pod czyta sekret tokenem inkwell:default (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/inkwell/secrets/postgres","verb":"get","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","namespace":"inkwell","name":"postgres","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: przejęty pod listuje wszystkie sekrety w klastrze (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/secrets","verb":"list","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: przejęty pod tworzy uprzywilejowany pod (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"escape"},"requestObject":{"kind":"Pod","spec":{"containers":[{"name":"shell","image":"busybox","securityContext":{"privileged":true}}]}},"responseStatus":{"code":201}}
+  rule: 100152
+  level: 12
+  decoder: json
+
+- name: przejęty pod tworzy ClusterRoleBinding (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"clusterrolebindings","apiGroup":"rbac.authorization.k8s.io","name":"pwn"},"requestObject":{"roleRef":{"name":"cluster-admin"}},"responseStatus":{"code":201}}
+  rule: 100153
+  level: 12
+  decoder: json
+
+- name: konto o nazwie traefik w innym namespace NIE jest wyjątkiem (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/secrets?watch=true","verb":"watch","user":{"username":"system:serviceaccount:inkwell:traefik"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: konto Helma listuje sekrety bez selektora (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/kube-system/secrets","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-traefik"},"sourceIPs":["10.42.0.9"],"objectRef":{"resource":"secrets","namespace":"kube-system","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: konto Helma, selektor ukryty w innym parametrze (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/kube-system/secrets?x=labelSelector%3Dname%3Dtraefik%2Cowner%3Dhelm","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-traefik"},"sourceIPs":["10.42.0.9"],"objectRef":{"resource":"secrets","namespace":"kube-system","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: konto Helma, podwójny labelSelector z pustym pierwszym (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/kube-system/secrets?labelSelector=&labelSelector=name%3Dtraefik%2Cowner%3Dhelm","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-traefik"},"sourceIPs":["10.42.0.9"],"objectRef":{"resource":"secrets","namespace":"kube-system","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: konto Helma z selektorem w namespace inkwell (atak, sztuczka z etykietą)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/inkwell/secrets?labelSelector=name%3Dx%2Cowner%3Dhelm","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-traefik"},"sourceIPs":["10.42.0.9"],"objectRef":{"resource":"secrets","namespace":"inkwell","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: Traefik obserwuje sekrety TLS -> wyjątek 100154
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/secrets?watch=true","verb":"watch","user":{"username":"system:serviceaccount:kube-system:traefik"},"sourceIPs":["10.42.0.7"],"objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100154
+  level: 0
+  decoder: json
+
+- name: cainjector czyta sekret w cert-manager -> wyjątek 100154
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/cert-manager/secrets/cert-manager-webhook-ca","verb":"get","user":{"username":"system:serviceaccount:cert-manager:cert-manager-cainjector"},"sourceIPs":["10.42.0.11"],"objectRef":{"resource":"secrets","namespace":"cert-manager","name":"cert-manager-webhook-ca","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100154
+  level: 0
+  decoder: json
+
+- name: Helm czyta własne wydanie traefik (prawdziwe URI) -> wyjątek 100155
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/kube-system/secrets?labelSelector=name%3Dtraefik%2Cowner%3Dhelm","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-traefik"},"sourceIPs":["10.42.0.9"],"objectRef":{"resource":"secrets","namespace":"kube-system","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100155
+  level: 0
+  decoder: json
+
+- name: Helm czyta własne wydanie cert-manager (prawdziwe URI) -> wyjątek 100155
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/cert-manager/secrets?labelSelector=name%3Dcert-manager%2Cowner%3Dhelm","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-cert-manager"},"sourceIPs":["10.42.0.10"],"objectRef":{"resource":"secrets","namespace":"cert-manager","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100155
+  level: 0
+  decoder: json
