@@ -43,10 +43,17 @@ def expand_logs(logs):
         else:
             yield entry
 
+def blank_if_none(value):
+    """null w YAML-u = pusto, czyli „żadna reguła nie pasuje”.
+
+    Nie `value or ""`: poziom 0 to poprawna wartość (np. reguła 31108),
+    a `0 or ""` dałoby pusty napis.
+    """
+    return "" if value is None else value
 
 def run_case(case):
     """Przepuszcza logi przypadku przez logtest. Zwraca (czy_zgodne, wyjście)."""
-    expected = f'{case["rule"]}:{case["level"]}:{case["decoder"]}'
+    expected = f'{blank_if_none(case["rule"])}:{blank_if_none(case["level"])}:{case["decoder"]}'
     lines = list(expand_logs(case["logs"]))
     proc = subprocess.run(
         [LOGTEST, "-U", expected],
@@ -84,7 +91,7 @@ def parent_decoders(path):
 def coverage_problems(cases):
     """Reguły i dekodery bez testu oraz nieaktualne wyjątki."""
     all_rules = rule_ids(RULES_FILE)
-    tested_rules = {str(case["rule"]) for case in cases}
+    tested_rules = {str(case["rule"]) for case in cases if case["rule"] is not None}
     tested_decoders = {case["decoder"] for case in cases}
 
     problems = []

@@ -472,3 +472,21 @@
   rule: 100152
   level: 12
   decoder: json
+
+# --- testy negatywne: rule i level = null, czyli żadna reguła nie pasuje ---
+
+- name: exec z localhostu (automatyzacja) NIE jest alertem
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["127.0.0.1"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"exec"}}
+  rule: null
+  level: null
+  decoder: json
+
+- name: TYMCZASOWY - ma się nie udać (S1 to atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"exec"}}
+  rule: null
+  level: null
+  decoder: json
