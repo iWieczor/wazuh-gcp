@@ -274,7 +274,7 @@
     <field name="objectRef.resource">^secrets$</field>
     <field name="responseStatus.code">^200$</field>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
-    <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
     <description>k3s: odczyt sekretów ($(verb) $(requestURI)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1552.007</id>
@@ -295,7 +295,7 @@
     <field name="objectRef.resource">^pods$|^deployments$|^daemonsets$|^statefulsets$|^replicasets$|^jobs$|^cronjobs$</field>
     <match type="pcre2">"privileged"\s*:\s*true\b</match>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
-    <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
     <description>k3s: uprzywilejowany kontener w $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) spoza automatyzacji ($(verb), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1611</id>
@@ -310,12 +310,36 @@
     <field name="verb">^create$</field>
     <field name="objectRef.resource">^clusterrolebindings$</field>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
-    <field name="user.username" negate="yes" type="pcre2">^system:(serviceaccount|node):</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
     <description>k3s: utworzono ClusterRoleBinding ($(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1098</id>
     </mitre>
     <group>attack,</group>
+</rule>
+
+<!-- Wyjątki od 100151 jako reguły-dzieci z poziomem 0: dziecko pasuje dopiero  -->
+<!-- po rodzicu i zastępuje jego alert ciszą. W logteście widać, KTÓRY wyjątek  -->
+<!-- wyciszył zdarzenie. Konta i zapytania z pomiaru audit.log (18.12.2026).    -->
+
+<!-- Kontrolery TLS stale obserwują sekrety (certyfikaty) w całym klastrze.     -->
+<rule id="100154" level="0">
+    <if_sid>100151</if_sid>
+    <field name="user.username" type="pcre2">^system:serviceaccount:(?:cert-manager:cert-manager(?:-cainjector|-webhook)?|kube-system:traefik)$</field>
+    <description>k3s: odczyt sekretów przez kontroler TLS (cert-manager, Traefik), wyjątek od 100151</description>
+</rule>
+
+<!-- Helm (Joby helm-controllera k3s) czyta stan swoich wydań. Tylko dokładnie  -->
+<!-- takie zapytanie: selektor egzekwuje serwer API, więc odpowiedź zawiera     -->
+<!-- wyłącznie sekrety z etykietą owner=helm. Kotwice ^...$ blokują ukrycie     -->
+<!-- selektora w innym parametrze; dwa namespace'y blokują sztuczkę z dopisaną  -->
+<!-- etykietą na sekretach aplikacji.                                           -->
+<rule id="100155" level="0">
+    <if_sid>100151</if_sid>
+    <field name="user.username" type="pcre2">^system:serviceaccount:kube-system:helm-[a-z0-9-]+$</field>
+    <field name="verb">^list$</field>
+    <field name="requestURI" type="pcre2">^/api/v1/namespaces/(?:kube-system|cert-manager)/secrets\?labelSelector=name%3D[a-z0-9-]+%2Cowner%3Dhelm$</field>
+    <description>k3s: Helm odczytuje własne wydania (owner=helm), wyjątek od 100151</description>
 </rule>
 
 </group>

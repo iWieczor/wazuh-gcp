@@ -150,14 +150,23 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 | ID | Poziom | Zdarzenie | MITRE ATT&CK |
 |---|---|---|---|
 | 100150 | 10 | `kubectl exec`/`attach` do poda z adresu spoza automatyzacji | T1609 |
-| 100151 | 10 | udany odczyt sekretów (get, list, watch; code 200) spoza automatyzacji | T1552.007 |
-| 100152 | 12 | uprzywilejowany kontener (także initContainers) w podzie, Deploymencie, DaemonSecie, StatefulSecie, ReplicaSecie, Jobie lub CronJobie, przy create/update/patch, spoza automatyzacji | T1611 |
-| 100153 | 12 | utworzenie `ClusterRoleBinding` spoza automatyzacji | T1098 |
+| 100151 | 10 | udany odczyt sekretów (get, list, watch; code 200) spoza automatyzacji, także tokenem konta serwisowego | T1552.007 |
+| 100152 | 12 | uprzywilejowany kontener (także initContainers) w podzie, Deploymencie, DaemonSecie, StatefulSecie, ReplicaSecie, Jobie lub CronJobie, przy create/update/patch, spoza automatyzacji, także tokenem konta serwisowego | T1611 |
+| 100153 | 12 | utworzenie `ClusterRoleBinding` spoza automatyzacji, także tokenem konta serwisowego | T1098 |
+| 100154 | 0 | wyjątek od 100151: kontrolery TLS (`cert-manager`, `cert-manager-cainjector`, `cert-manager-webhook`, `kube-system:traefik`) | |
+| 100155 | 0 | wyjątek od 100151: Helm (`kube-system:helm-*`) czyta własne wydania, tylko `list` z selektorem `owner=helm` w `kube-system` i `cert-manager` | |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
-i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji** (localhost), a wykluczenie
-`system:serviceaccount`/`system:node` odsiewa kontrolery. Zostaje `system:admin` (człowiek lub atakujący
-ze skradzionym `k3s.yaml`) z adresu spoza localhostu.
+i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji**: kontrolery k3s działają w procesie k3s
+i łączą się przez localhost, więc ten jeden warunek wycisza je wszystkie. Wykluczony jest jeszcze tylko
+`system:node:*` (kubelety czytają sekrety swoich podów, ogranicza je NodeRestriction).
+
+Konta serwisowe **nie są wyciszane hurtem**: typowy atak na Kubernetesa to przejęty pod i jego token
+(`/var/run/secrets/kubernetes.io/serviceaccount/token`), z adresu poda `10.42.x.x`. Komponenty, które legalnie
+czytają sekrety z adresu poda, mają wyjątki 100154 i 100155, ustalone na podstawie pomiaru audit.log (18.12.2026).
+Wyjątki są regułami-dziećmi z poziomem 0, więc `wazuh-logtest` pokazuje, który wyjątek wyciszył zdarzenie.
+Nowy alert 100151 od konta serwisowego najpierw się wyjaśnia (co to za komponent i po co czyta sekrety),
+a dopiero potem ewentualnie dopisuje do wyjątków.
 
 ### Pułapki znalezione przy pisaniu reguł
 
@@ -648,6 +657,14 @@ a nie zmianą w złym projekcie.
   więc kod nie usuwa uprawnień, którymi nie zarządza.
 - **API z `disable_on_destroy = false`:** usunięcie wpisu z `services.tf` nie wyłącza usługi w projekcie.
 - Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na cały internet).
+- **Wyjątek dla Helma (100155) jest wąski, ale nie zerowy.** Wycisza tylko `list` sekretów z selektorem
+  `name=<wydanie>,owner=helm`, zakotwiczony na całym `requestURI`, w `kube-system` i `cert-manager`. Selektor
+  wykonuje serwer API, więc odpowiedź zawiera tylko sekrety z etykietą `owner=helm`. Ryzyko szczątkowe:
+  konto `helm-*` (w k3s zwykle cluster-admin) może dopisać etykietę `owner=helm` sekretowi w tych dwóch
+  namespace'ach i odczytać go po cichu. Sekretów aplikacji (`inkwell`) to nie dotyczy.
+- **Bez wyjątku dla Helma w 100153.** Każda odbudowa klastra daje alerty o utworzeniu ClusterRoleBindingów
+  przez Joby `helm-install-*`. To oczekiwane i świadomie zaakceptowane: utworzenie bindingu to sposób na nadanie
+  sobie cluster-admin, a wyjątek dla konta z cluster-admin byłby dziurą dokładnie tam.
 
 ## Powiadomienia (Slack)
 
