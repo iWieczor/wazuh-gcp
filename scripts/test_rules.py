@@ -53,16 +53,21 @@ def blank_if_none(value):
 
 def run_case(case):
     """Przepuszcza logi przypadku przez logtest. Zwraca (czy_zgodne, wyjście)."""
-    expected = f'{blank_if_none(case["rule"])}:{blank_if_none(case["level"])}:{case["decoder"]}'
+    expected = [blank_if_none(case["rule"]), blank_if_none(case["level"]), case["decoder"]]
     lines = list(expand_logs(case["logs"]))
     proc = subprocess.run(
-        [LOGTEST, "-U", expected],
+        [LOGTEST, "-U", ":".join(str(v) for v in expected)],
         input="\n".join(lines) + "\n",
         capture_output=True,
         text=True,
         timeout=120,
     )
-    return proc.returncode == 0, proc.stdout + proc.stderr
+    output = proc.stdout + proc.stderr
+    # wazuh-logtest przy zgodnym wyniku kończy się kodem równym liczbie pustych pól
+    # (obejście dla runtests.py Wazuha): 0 dla zwykłego testu, 2 dla "żadna reguła".
+    # Kod 1 to niezgodność, ale jedno puste pole też dałoby 1, więc sprawdzamy też napis.
+    ok = proc.returncode == expected.count("") and "Unit test OK" in last_result(output)
+    return ok, output
 
 
 def last_result(output):
