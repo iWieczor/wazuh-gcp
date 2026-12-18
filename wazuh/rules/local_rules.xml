@@ -307,11 +307,27 @@
     <decoded_as>json</decoded_as>
     <field name="apiVersion">^audit\.k8s\.io</field>
     <field name="stage">^ResponseComplete$</field>
-    <field name="verb">^create$</field>
-    <field name="objectRef.resource">^clusterrolebindings$</field>
+    <field name="verb">^create$|^update$|^patch$</field>
+    <field name="objectRef.resource">^clusterrolebindings$|^rolebindings$</field>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
-    <description>k3s: utworzono ClusterRoleBinding ($(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
+    <description>k3s: zmiana powiązania RBAC ($(verb) $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1098</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+<!-- Droga 4: zmiana roli, która już jest do kogoś przypięta.              -->
+<rule id="100156" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="verb">^create$|^update$|^patch$</field>
+    <field name="objectRef.resource">^clusterroles$|^roles$</field>
+    <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
+    <description>k3s: zmiana roli RBAC ($(verb) $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name)) spoza automatyzacji (user: $(user.username), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1098</id>
     </mitre>
@@ -340,6 +356,23 @@
     <field name="verb">^list$</field>
     <field name="requestURI" type="pcre2">^/api/v1/namespaces/(?:kube-system|cert-manager)/secrets\?labelSelector=name%3D[a-z0-9-]+%2Cowner%3Dhelm$</field>
     <description>k3s: Helm odczytuje własne wydania (owner=helm), wyjątek od 100151</description>
+</rule>
+
+<!-- Helm (Joby helm-install-*) przy każdej odbudowie patchuje ok. 37 obiektów -->
+<!-- RBAC w 2 minuty (pomiar 18.12.2026). Dziecko obniża poziom z 12 do 10:     -->
+<!-- ślad w panelu, bez Slacka. Seria trafia na Slacka raz, przez 100158.       -->
+<!-- Świadoma luka: pojedyncza zmiana skradzionym tokenem helm-* jest tylko     -->
+<!-- w panelu (konto i tak ma cluster-admin, więc to przyczółek, nie eskalacja). -->
+<rule id="100157" level="10">
+    <if_sid>100153,100156</if_sid>
+    <field name="user.username" type="pcre2">^system:serviceaccount:kube-system:helm-[a-z0-9-]+$</field>
+    <description>k3s: Helm zmienia RBAC ($(verb) $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name)), bez powiadomienia</description>
+</rule>
+
+<!-- ignore="600": po alercie reguła milczy 10 min, więc jedna seria = jedna wiadomość. -->
+<rule id="100158" level="12" frequency="10" timeframe="300" ignore="600">
+    <if_matched_sid>100157</if_matched_sid>
+    <description>k3s: Helm przebudowuje uprawnienia RBAC (10 zmian w 5 min). Oczekiwane przy odbudowie klastra lub aktualizacji chartu, w innym razie sprawdź, kto uruchomił Helma</description>
 </rule>
 
 </group>
