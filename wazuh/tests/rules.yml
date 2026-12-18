@@ -483,10 +483,3 @@
   level: null
   decoder: json
 
-- name: TYMCZASOWY - ma się nie udać (S1 to atak)
-  logs:
-    - |-
-      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"exec"}}
-  rule: null
-  level: null
-  decoder: json
