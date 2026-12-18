@@ -1,0 +1,43 @@
+# --- szablon indeksu: treść żądań audytu API przechowywana, ale nie analizowana ---
+# Etykiety Kubernetesa z kropkami (app.kubernetes.io/name) indexer rozwija w obiekty,
+# więc to samo pole (labels.app) bywa tekstem albo obiektem. Typ ustala pierwszy dokument
+# dnia, a kolejne z innym typem są odrzucane (18.12.2026: 2 alerty Traefika poza panelem).
+# Szablon "wazuh" jest typu legacy (order 0), więc dokładamy legacy z order 1: indexer
+# łączy je przy tworzeniu NOWEGO indeksu (indeksy są dzienne, więc działa od następnego dnia).
+# Szablon composable byłby błędem: gdy pasuje composable, szablony legacy są ignorowane.
+
+- name: Szablon indeksu dla audytu API (odczyt)
+  ansible.builtin.uri:
+    url: "{{ wazuh_indexer_url }}/_template/{{ wazuh_k8s_audit_template_name }}"
+    ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+    client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+    client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+    status_code: [200, 404]
+  register: wazuh_k8s_template_current
+  # świeża instalacja: indexer może jeszcze wstawać
+  retries: 10
+  delay: 15
+  until: wazuh_k8s_template_current.status in [200, 404]
+  check_mode: false   # GET niczego nie zmienia; bez tego --check nie ma statusu
+
+# Porównujemy tylko to, co ustawiamy: indexer może zwrócić szablon w innej postaci
+# (np. bez "type": "object"), a pełne porównanie dawałoby zmianę przy każdym przebiegu.
+- name: Szablon indeksu dla audytu API (utworzenie lub zmiana)
+  ansible.builtin.uri:
+    url: "{{ wazuh_indexer_url }}/_template/{{ wazuh_k8s_audit_template_name }}"
+    method: PUT
+    ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+    client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+    client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+    body_format: json
+    body: "{{ wazuh_k8s_audit_template }}"
+    status_code: [200]
+  vars:
+    wazuh_k8s_template_live: >-
+      {{ (wazuh_k8s_template_current.json | default({}, true))[wazuh_k8s_audit_template_name] | default({}) }}
+  when: >-
+    wazuh_k8s_template_live.order | default(-1) != wazuh_k8s_audit_template.order
+    or wazuh_k8s_template_live.index_patterns | default([]) != wazuh_k8s_audit_template.index_patterns
+    or (wazuh_k8s_template_live.mappings.properties.data.properties.requestObject.enabled
+        | default(true) | string | lower) != 'false'
+  changed_when: true

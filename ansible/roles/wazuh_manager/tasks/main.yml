@@ -154,6 +154,9 @@
 - name: Retencja alertów
   ansible.builtin.import_tasks: retention.yml
 
+- name: Szablon indeksu dla audytu API
+  ansible.builtin.import_tasks: index_template.yml
+
 # --- wersja: serwer musi mieć dokładnie wersję z wazuh/VERSION ---
 # Na końcu, nie zaraz po instalacji: przy odbudowie instalator bierze najnowszy patch z gałęzi,
 # a asercja w środku przerwałaby playbook przed wgraniem reguł. Tak serwer jest w pełni

@@ -44,3 +44,19 @@ wazuh_ism_policy:
     ism_template:
       - index_patterns: ["wazuh-alerts-*"]
         priority: 100
+
+
+# Szablon indeksu dokładany do szablonu "wazuh" (tasks/index_template.yml).
+# data.requestObject (treść żądań z audytu API k3s) jest w dokumencie i widać go w panelu,
+# ale indexer nie analizuje jego struktury, więc nie da się po nim wyszukiwać pól.
+wazuh_k8s_audit_template_name: wazuh-k8s-audit
+wazuh_k8s_audit_template:
+  order: 1
+  index_patterns: ["wazuh-alerts-4.x-*"]
+  mappings:
+    properties:
+      data:
+        properties:
+          requestObject:
+            type: object
+            enabled: false
