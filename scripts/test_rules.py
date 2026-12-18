@@ -43,19 +43,31 @@ def expand_logs(logs):
         else:
             yield entry
 
+def blank_if_none(value):
+    """null w YAML-u = pusto, czyli „żadna reguła nie pasuje”.
+
+    Nie `value or ""`: poziom 0 to poprawna wartość (np. reguła 31108),
+    a `0 or ""` dałoby pusty napis.
+    """
+    return "" if value is None else value
 
 def run_case(case):
     """Przepuszcza logi przypadku przez logtest. Zwraca (czy_zgodne, wyjście)."""
-    expected = f'{case["rule"]}:{case["level"]}:{case["decoder"]}'
+    expected = [blank_if_none(case["rule"]), blank_if_none(case["level"]), case["decoder"]]
     lines = list(expand_logs(case["logs"]))
     proc = subprocess.run(
-        [LOGTEST, "-U", expected],
+        [LOGTEST, "-U", ":".join(str(v) for v in expected)],
         input="\n".join(lines) + "\n",
         capture_output=True,
         text=True,
         timeout=120,
     )
-    return proc.returncode == 0, proc.stdout + proc.stderr
+    output = proc.stdout + proc.stderr
+    # wazuh-logtest przy zgodnym wyniku kończy się kodem równym liczbie pustych pól
+    # (obejście dla runtests.py Wazuha): 0 dla zwykłego testu, 2 dla "żadna reguła".
+    # Kod 1 to niezgodność, ale jedno puste pole też dałoby 1, więc sprawdzamy też napis.
+    ok = proc.returncode == expected.count("") and "Unit test OK" in last_result(output)
+    return ok, output
 
 
 def last_result(output):
@@ -84,7 +96,7 @@ def parent_decoders(path):
 def coverage_problems(cases):
     """Reguły i dekodery bez testu oraz nieaktualne wyjątki."""
     all_rules = rule_ids(RULES_FILE)
-    tested_rules = {str(case["rule"]) for case in cases}
+    tested_rules = {str(case["rule"]) for case in cases if case["rule"] is not None}
     tested_decoders = {case["decoder"] for case in cases}
 
     problems = []
