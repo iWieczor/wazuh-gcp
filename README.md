@@ -152,9 +152,12 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 | 100150 | 10 | `kubectl exec`/`attach` do poda z adresu spoza automatyzacji | T1609 |
 | 100151 | 10 | udany odczyt sekretów (get, list, watch; code 200) spoza automatyzacji, także tokenem konta serwisowego | T1552.007 |
 | 100152 | 12 | uprzywilejowany kontener (także initContainers) w podzie, Deploymencie, DaemonSecie, StatefulSecie, ReplicaSecie, Jobie lub CronJobie, przy create/update/patch, spoza automatyzacji, także tokenem konta serwisowego | T1611 |
-| 100153 | 12 | utworzenie `ClusterRoleBinding` spoza automatyzacji, także tokenem konta serwisowego | T1098 |
+| 100153 | 12 | utworzenie lub zmiana (`create`/`update`/`patch`) `ClusterRoleBinding` lub `RoleBinding` spoza automatyzacji, także tokenem konta serwisowego | T1098 |
 | 100154 | 0 | wyjątek od 100151: kontrolery TLS (`cert-manager`, `cert-manager-cainjector`, `cert-manager-webhook`, `kube-system:traefik`) | |
 | 100155 | 0 | wyjątek od 100151: Helm (`kube-system:helm-*`) czyta własne wydania, tylko `list` z selektorem `owner=helm` w `kube-system` i `cert-manager` | |
+| 100156 | 12 | utworzenie lub zmiana `ClusterRole` lub `Role` spoza automatyzacji, także tokenem konta serwisowego | T1098 |
+| 100157 | 10 | zmiana RBAC z 100153/100156 przez Helma (`kube-system:helm-*`): ślad w panelu, bez Slacka | |
+| 100158 | 12 | 10 zmian 100157 w 5 min, czyli Helm przebudowuje uprawnienia (oczekiwane przy odbudowie); powtórki wyciszone na 10 min | |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
 i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji**: kontrolery k3s działają w procesie k3s
@@ -662,15 +665,21 @@ a nie zmianą w złym projekcie.
   wykonuje serwer API, więc odpowiedź zawiera tylko sekrety z etykietą `owner=helm`. Ryzyko szczątkowe:
   konto `helm-*` (w k3s zwykle cluster-admin) może dopisać etykietę `owner=helm` sekretowi w tych dwóch
   namespace'ach i odczytać go po cichu. Sekretów aplikacji (`inkwell`) to nie dotyczy.
-- **Bez wyjątku dla Helma w 100153.** Każda odbudowa klastra daje alerty o utworzeniu ClusterRoleBindingów
-  przez Joby `helm-install-*`. To oczekiwane i świadomie zaakceptowane: utworzenie bindingu to sposób na nadanie
-  sobie cluster-admin, a wyjątek dla konta z cluster-admin byłby dziurą dokładnie tam.
+- **Zmiany RBAC przez Helma: ślad zamiast powiadomień (100157, 100158).** Joby `helm-install-*` przy każdej
+  odbudowie klastra zmieniają ok. 37 obiektów RBAC w 2 minuty (pomiar audit.log, 18.12.2026; restarty k3s Helma
+  nie uruchamiają). Osobny alert na Slacku dla każdej zmiany zalałby kanał, więc pojedyncze zmiany Helma mają
+  poziom 10 (panel), a cała seria daje jedną wiadomość (100158). Seria bez odbudowy = Helm uruchomiony przez kogoś
+  innego, czyli sygnał do sprawdzenia. Świadoma luka: pojedyncza zmiana RBAC skradzionym tokenem `helm-*` jest
+  widoczna tylko w panelu. Konto i tak ma cluster-admin, więc to raczej przyczółek niż eskalacja.
+  Zmiany RBAC przez każdą inną tożsamość spoza localhostu idą na Slacka od razu (100153, 100156).
+- **`delete` na obiektach RBAC jest bez alertu.** Usunięcie bindingu lub roli odbiera uprawnienia, a nie je nadaje.
+  Decyzja jest zapisana testem negatywnym w `wazuh/tests/rules.yml`.
 
 ## Powiadomienia (Slack)
 
 Alerty od poziomu 12 (`wazuh_slack_alert_level`) trafiają na kanał `#wazuh-alerty` przez wbudowaną
 integrację Wazuha (`wazuh-integratord`, skrypt `/var/ossec/integrations/slack`) i Incoming Webhook Slacka.
-Dziś to reguły 100103, 100118, 100121, 100130, 100140, 100152, 100153. Każdy alert to osobna wiadomość (integracja nie ma limitu
+Dziś to reguły 100103, 100118, 100121, 100130, 100140, 100152, 100153, 100156, 100158. Każdy alert to osobna wiadomość (integracja nie ma limitu
 jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w szum.
 
 - Adres webhooka jest w Vaulcie (`vault_wazuh_slack_webhook_url`). Kto go zna, może pisać na kanał,
