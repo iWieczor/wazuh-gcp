@@ -375,4 +375,24 @@
     <description>k3s: Helm przebudowuje uprawnienia RBAC (10 zmian w 5 min). Oczekiwane przy odbudowie klastra lub aktualizacji chartu, w innym razie sprawdź, kto uruchomił Helma</description>
 </rule>
 
+
+<!-- Pod łączący się z API przez loopback hosta (hostNetwork na węźle          -->
+<!-- sterującym) udaje automatyzację z localhostu i omija wyciszenie w         -->
+<!-- 100150-100156. Kontrolery k3s działają w procesie k3s, nie w podzie,      -->
+<!-- więc nie mają pól authentication.kubernetes.io/pod-name. Pomiar audit.log -->
+<!-- (19.12.2026): 0 takich żądań poza atakiem. <match> na surowej linii, bo   -->
+<!-- nazwa pola ma kropki i ukośnik.                                           -->
+<rule id="100159" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="sourceIPs" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
+    <match type="pcre2">"authentication\.kubernetes\.io/pod-name"</match>
+    <description>k3s: pod łączy się z API przez loopback hosta (hostNetwork), omija wyciszenie automatyzacji (user: \$(user.username))</description>
+    <mitre>
+        <id>T1610</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
 </group>
