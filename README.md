@@ -217,7 +217,29 @@ a dopiero potem ewentualnie dopisuje do wyjątków.
   np. `privileged['"]?\s*:\s*['"]?[Tt]rue`. `sourceIPs` to też string-tablica (`['IP']`) dopasowywana `pcre2`.
 - **Limit ~64 KB na zdarzenie.** Duży `requestObject` poda (deployment z wieloma kontenerami) może zostać ucięty,
   wtedy parser JSON go nie odczyta i reguła 100152 cicho nie zadziała.
-- Pody z workloadów tworzą kontrolery z localhostu, więc człowieka widać tylko na etapie Deploymentu/Joba. Dlatego polityka audytu musi mieć poziom Request dla apps i batch, a reguła sprawdza surowy log (<match>), nie pola requestObject.*
+- **Pody z workloadów tworzą kontrolery z localhostu**, więc człowieka widać tylko na etapie Deploymentu/Joba.
+  Dlatego polityka audytu musi mieć poziom `Request` dla `apps` i `batch`, a reguła 100152 sprawdza surowy log
+  (`<match>`), a nie pola `requestObject.*`.
+- **Dwa silniki wyrażeń regularnych.** `<field>` bez atrybutu `type` używa OS_Regex, w którym `|` dzieli
+  **cały** wzorzec na osobne wzorce, a nawiasów do grupowania nie ma: `^(get|list)$` to błąd składni
+  (`Syntax error on tag 'verb'`, analysisd nie wstaje). Poprawnie `^get$|^list$` (kotwice przy każdej
+  alternatywie) albo `type="pcre2"`. Grupy, `(?:…)` i lookahead działają tylko w PCRE2.
+- **Czujnik musi startować przed tym, co obserwuje.** Logcollector czyta nowy plik od końca, czyli tylko linie
+  dopisane po starcie. `only-future-events no` nie pomaga nowemu agentowi, bo wznawia od zakładki z poprzedniego
+  zatrzymania, a nowy agent jej nie ma. Gdy agent instalował się po k3s, audyt z pierwszych minut klastra był
+  na dysku mastera, ale nie w Wazuhu (test odbudowy 18.12.2026: 0 z 35 zmian RBAC przez Helma). Dlatego Inkwell
+  instaluje agenta przed k3s, a rola `k3s_server` tworzy pusty `audit.log`, restartuje agenta i czeka na
+  „Analyzing file … audit.log” w `ossec.log`. Pusty plik: koniec to początek.
+- **Kropki w nazwach pól JSON zmieniają typ pola w indexerze.** Etykieta `app.kubernetes.io/name` jest
+  rozwijana w obiekt `app → kubernetes → io/name`, a etykieta `app: cert-manager` to tekst w tym samym
+  miejscu (`labels.app`). Typ pola ustala pierwszy dokument w dziennym indeksie, a każdy kolejny z innym typem
+  indexer odrzuca. Alert jest wtedy w `alerts.json` i na Slacku, ale **nie ma go w panelu**, a jedynym śladem
+  jest „Cannot index event” w logu Filebeata (18.12.2026: 2 z 35 alertów odbudowy). Da się to też wywołać
+  celowo (tzw. zatruwanie mapowania). Naprawa: szablon `wazuh-k8s-audit` (`order: 1`, dokładany do szablonu
+  `wazuh` z `order: 0`, rola `wazuh_manager`, `tasks/index_template.yml`) z `data.requestObject` jako
+  `enabled: false`. Treść żądania widać w alercie, ale nie da się po niej wyszukiwać. Szablon działa od
+  następnego dziennego indeksu. Musi być typu legacy jak `wazuh`: gdy do indeksu pasuje szablon composable,
+  legacy są ignorowane.
 
 ## Struktura repozytorium
 
@@ -397,6 +419,14 @@ Każdy przypadek w [`wazuh/tests/rules.yml`](wazuh/tests/rules.yml) to ciąg log
 `wazuh-logtest -U reguła:poziom:dekoder` w jednej sesji. Logtest porównuje wynik **ostatniego** logu
 z oczekiwanym; wcześniejsze logi budują historię dla reguł korelujących (np. 4 nieudane logowania przed piątym).
 Każda reguła ma też osobny test z jednym logiem.
+
+**Testy negatywne.** `rule: null` i `level: null` oznaczają „żadna reguła nie pasuje”, np. exec z localhostu
+albo `delete` na obiekcie RBAC. Wyjątki (reguły-dzieci z poziomem 0, np. 100154) testuje się, oczekując ich ID
+i `level: 0`: test sprawdza wtedy nie tylko ciszę, ale też jej powód. Pułapka: przy zgodnym wyniku
+`wazuh-logtest` kończy się kodem **równym liczbie pustych pól** (`::json` daje 2; obejście dla wewnętrznego
+`runtests.py` Wazuha), więc skrypt sprawdza i kod wyjścia, i napis „Unit test OK”. Nowy test zaczyna się od
+czerwonego CI: najpierw testy (muszą paść), potem poprawka (zielone). Nowy **mechanizm** testowy sprawdza się
+testem, który celowo musi się nie udać.
 
 Testy reguł są pomijane tylko wtedy, gdy PR zmienia wyłącznie pliki, które na pewno nie wpływają na reguły
 (README, `tofu/`). Lista w `rules.yml` celowo wymienia pliki, przy których wolno pominąć testy, a nie te,
@@ -646,6 +676,30 @@ Brak zmiennych w GitHubie zatrzymuje workflowy z czytelnym błędem przed logowa
 Niezgodność między miejscami kończy się błędem uprawnień (konto z jednego projektu nie ma dostępu do drugiego),
 a nie zmianą w złym projekcie.
 
+### Weryfikacja potoku po odbudowie
+
+Testy reguł sprawdzają, czy Wazuh dobrze ocenia zdarzenie, które **do niego dotarło**. Nie sprawdzają, czy
+dotrze. Po odbudowie klastra warto policzyć to samo zdarzenie na każdej warstwie. Liczby muszą być równe:
+
+| Warstwa | Skąd liczba |
+|---|---|
+| dysk mastera | `/var/lib/rancher/k3s/server/logs/audit*.log` (także zrotowane; gwiazdkę musi rozwinąć root, np. `glob` w `sudo python3`) |
+| manager | `/var/ossec/logs/alerts/alerts.json` |
+| indexer | `_search` na `wazuh-alerts-*` z certyfikatem administratora |
+| panel | Threat Hunting |
+
+Dobrym zdarzeniem do liczenia są zmiany RBAC przez Helma (100157 + 100158, ok. 35 przy każdej odbudowie).
+Pierwsze „Analyzing file … audit.log” w `ossec.log` mastera musi być wcześniejsze niż pierwsza zmiana Helma.
+Test 19.12.2026: 35 / 35 / 35 / 35. Indexer bezpośrednio:
+```bash
+sudo curl -s --cacert /etc/wazuh-indexer/certs/root-ca.pem \
+  --cert /etc/wazuh-indexer/certs/admin.pem --key /etc/wazuh-indexer/certs/admin-key.pem \
+  -H 'Content-Type: application/json' "https://127.0.0.1:9200/wazuh-alerts-*/_count" \
+  -d '{"query":{"bool":{"filter":[{"terms":{"rule.id":["100157","100158"]}},
+       {"range":{"timestamp":{"gte":"now-1h"}}}]}}}'
+```
+Odrzucenia przez indexer: `sudo sh -c 'grep -ic "cannot index" /var/log/filebeat/filebeat*'`.
+
 ## Bezpieczeństwo: decyzje
 
 - **Brak publicznych portów.** SSH i panel są dostępne tylko przez IAP, a o dostępie decyduje IAM, nie adres IP.
@@ -666,14 +720,25 @@ a nie zmianą w złym projekcie.
   konto `helm-*` (w k3s zwykle cluster-admin) może dopisać etykietę `owner=helm` sekretowi w tych dwóch
   namespace'ach i odczytać go po cichu. Sekretów aplikacji (`inkwell`) to nie dotyczy.
 - **Zmiany RBAC przez Helma: ślad zamiast powiadomień (100157, 100158).** Joby `helm-install-*` przy każdej
-  odbudowie klastra zmieniają ok. 37 obiektów RBAC w 2 minuty (pomiar audit.log, 18.12.2026; restarty k3s Helma
-  nie uruchamiają). Osobny alert na Slacku dla każdej zmiany zalałby kanał, więc pojedyncze zmiany Helma mają
+  odbudowie klastra zmieniają ok. 35 obiektów RBAC w kilka sekund (pomiary audit.log, 18–19.12.2026; restarty k3s Helma 
+  uruchamiają). Osobny alert na Slacku dla każdej zmiany zalałby kanał, więc pojedyncze zmiany Helma mają
   poziom 10 (panel), a cała seria daje jedną wiadomość (100158). Seria bez odbudowy = Helm uruchomiony przez kogoś
   innego, czyli sygnał do sprawdzenia. Świadoma luka: pojedyncza zmiana RBAC skradzionym tokenem `helm-*` jest
   widoczna tylko w panelu. Konto i tak ma cluster-admin, więc to raczej przyczółek niż eskalacja.
   Zmiany RBAC przez każdą inną tożsamość spoza localhostu idą na Slacka od razu (100153, 100156).
 - **`delete` na obiektach RBAC jest bez alertu.** Usunięcie bindingu lub roli odbiera uprawnienia, a nie je nadaje.
   Decyzja jest zapisana testem negatywnym w `wazuh/tests/rules.yml`.
+- **FIM k3s przy odbudowie: szum świadomie zostawiony.** Instalacja k3s na świeżym węźle dodaje 4 pliki
+  na węzeł (`k3s`, `k3s-install.sh`, dwa skrypty), więc odbudowa klastra daje 11–12 wiadomości 100103
+  (pomiary 18–19.12.2026, wszystkie `added`). Klaster działa 24/7, a odbudowuje go tylko strażnik po awarii,
+  więc seria jest rzadka i sama mówi „klaster postawiony od nowa”. Gdyby odbudowy stały się częste, rozdzielić
+  100103 na podmianę (550, 553: Slack) i instalację (554: panel). Analiza ataków: każdy sposób podmiany
+  istniejącej binarki (nadpisanie, `mv`, `rm` + `cp`) daje 550 albo 553.
+- **Monitoring nie blokuje odbudowy (fail-open).** Agent instaluje się przed k3s, więc niedziałający manager
+  mógłby zatrzymać odbudowę aplikacji przez strażnika. Dlatego w Inkwellu oczekiwanie na połączenie z managerem
+  i na otwarcie `audit.log` kończy się ostrzeżeniem („UWAGA: …”), a nie błędem. Koszt: odbudowa przy
+  niedziałającym Wazuhu ma ślepą plamę w audycie, ale wtedy i tak nic nie jest monitorowane.
+  Odwrotny wybór (fail-closed) byłby właściwy, gdyby audyt był obowiązkiem, np. regulacyjnym.
 
 ## Powiadomienia (Slack)
 
@@ -732,7 +797,11 @@ przerwie część z nich przepada.
 
 ## Powiązane zmiany w repozytorium Inkwell
 
-- rola `wazuh_agent`, playbook `wazuh-agents.yml`, krok w CI i import w `site.yml`,
+- rola `wazuh_agent`, playbook `wazuh-agents.yml`, krok w CI i import w `site.yml` **przed** `k3s.yml`
+  (czujnik przed tym, co obserwuje). Rola czeka na zakończenie cloud-init (blokada apt na świeżej maszynie),
+  a brak połączenia z managerem daje ostrzeżenie zamiast błędu (fail-open),
+- rola `k3s_server` przy pierwszej instalacji k3s tworzy pusty `audit.log`, restartuje agenta i czeka do 3 min
+  na „Analyzing file … audit.log”, dopiero potem instaluje k3s,
 - VPC peering `to-wazuh` opisany w roli `gcp_network`,
 - hasło rejestracji agentów w Vaulcie (`vault_wazuh_registration_password`),
 - lista adresów administratora `admin_cidrs` zamiast jednego adresu,
@@ -742,7 +811,8 @@ przerwie część z nich przepada.
   JSON z polami `event`, `srcuser`, `srcip`, bez haseł, z testami.
 - polityka audytu API w roli `k3s_server` (drop-in `config.yaml.d/audit.yaml` + `audit-policy.yaml`,
   handler restartujący k3s); `ci.yml` nie uruchamia `k3s.yml`, więc po zmianie polityki trzeba raz
-  ręcznie `ansible-playbook playbooks/k3s.yml`,
+  ręcznie `ansible-playbook playbooks/k3s.yml`. Poziom `Request` (z treścią) mają pody,
+  `pods/ephemeralcontainers`, workloady z `apps` i `batch` oraz RBAC; sekrety tylko `Metadata` (bez treści),
 - master dołącza do grupy `k3s-master` (`wazuh_agent_group: "inkwell,k3s-master"` w `group_vars/role_k3s_master.yml`).
 
 ## Dalsze kroki
@@ -763,7 +833,6 @@ przerwie część z nich przepada.
 - odebranie roli `editor` domyślnemu kontu Compute Engine, z którego nic nie korzysta
   (`google_project_default_service_accounts`),
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
-- audit log Kubernetesa (API serwera k3s),
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
 - wyciszenia SAR-ów (subjectaccessreviews/tokenreviews)
 - automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie `wazuh/VERSION`
