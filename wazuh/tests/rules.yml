@@ -672,3 +672,19 @@
   rule: null
   level: null
   decoder: json
+
+- name: pod przez loopback hosta omija wyciszenie automatyzacji (hostNetwork)
+  logs:
+    - |-
+      {"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata","auditID":"89af28bd-16ea-4473-9cec-2b4cd8eeb48b","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/lab-atak/secrets/klejnoty","verb":"get","user":{"username":"system:serviceaccount:lab-atak:default","uid":"84a252a8-12a9-439a-b992-12dffe19090e","groups":["system:serviceaccounts","system:serviceaccounts:lab-atak","system:authenticated"],"extra":{"authentication.kubernetes.io/credential-id":["JTI=cee5ef17-654d-45d9-bc29-5de3d8fe4fc5"],"authentication.kubernetes.io/node-name":["k3s-master"],"authentication.kubernetes.io/node-uid":["b6319075-e975-45a2-bf38-882af6dd07dc"],"authentication.kubernetes.io/pod-name":["atak-host-6b55469d7b-f9fgq"],"authentication.kubernetes.io/pod-uid":["a16d935b-28b3-4169-8c33-305a24fcf437"]}},"sourceIPs":["127.0.0.1"],"userAgent":"curl/8.11.1","objectRef":{"resource":"secrets","namespace":"lab-atak","name":"klejnoty","apiVersion":"v1"},"responseStatus":{"metadata":{},"code":200},"requestReceivedTimestamp":"2026-12-19T13:38:43.929397Z","stageTimestamp":"2026-12-19T13:38:43.931150Z","annotations":{"authorization.k8s.io/decision":"allow","authorization.k8s.io/reason":"RBAC: allowed by RoleBinding \"czytaj-sekrety/lab-atak\" of Role \"czytaj-sekrety\" to ServiceAccount \"default/lab-atak\""}}
+  rule: 100159
+  level: 12
+  decoder: json
+
+- name: odczyt sekretu z localhostu bez pochodzenia z poda jest wyciszony
+  logs:
+    - |-
+      {"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata","auditID":"c9e33da5-5d20-44bb-b6a4-eed6a7807d3d","stage":"ResponseComplete","requestURI":"/api/v1/secrets?allowWatchBookmarks=true\u0026resourceVersion=16706\u0026timeout=8m45s\u0026timeoutSeconds=525\u0026watch=true","verb":"watch","user":{"username":"system:k3s-supervisor","groups":["system:masters","system:authenticated"],"extra":{"authentication.kubernetes.io/credential-id":["X509SHA256=78557987655faf30d0be1826b242a269630763e16c7039b5114b82f1c722985e"]}},"sourceIPs":["127.0.0.1"],"userAgent":"k3s-supervisor@k3s-master/v1.37.2+k3s1 (linux/amd64) k3s/f6973cb8","objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"metadata":{},"code":200},"requestReceivedTimestamp":"2026-12-19T14:52:22.127739Z","stageTimestamp":"2026-12-19T15:01:07.129362Z","annotations":{"authorization.k8s.io/decision":"allow","authorization.k8s.io/reason":""}}
+  rule: null
+  level: null
+  decoder: json
