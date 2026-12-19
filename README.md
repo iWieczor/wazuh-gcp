@@ -158,6 +158,7 @@ ruch do całej aplikacji. Reguła 100135 jej nie potrzebuje, bo API k3s działa 
 | 100156 | 12 | utworzenie lub zmiana `ClusterRole` lub `Role` spoza automatyzacji, także tokenem konta serwisowego | T1098 |
 | 100157 | 10 | zmiana RBAC z 100153/100156 przez Helma (`kube-system:helm-*`): ślad w panelu, bez Slacka | |
 | 100158 | 12 | 10 zmian 100157 w 5 min, czyli Helm przebudowuje uprawnienia (oczekiwane przy odbudowie); powtórki wyciszone na 10 min | |
+| 100159 | 12 | pod łączy się z API przez loopback hosta (`hostNetwork` na węźle sterującym), omija wyciszenie automatyzacji | T1610 |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
 i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji**: kontrolery k3s działają w procesie k3s
@@ -240,6 +241,11 @@ a dopiero potem ewentualnie dopisuje do wyjątków.
   `enabled: false`. Treść żądania widać w alercie, ale nie da się po niej wyszukiwać. Szablon działa od
   następnego dziennego indeksu. Musi być typu legacy jak `wazuh`: gdy do indeksu pasuje szablon composable,
   legacy są ignorowane.
+- **`sourceIPs=127.0.0.1` nie znaczy „ktoś zalogowany na masterze”.** Pod z `hostNetwork` dzieli
+  loopback węzła, więc łączy się z API jako `127.0.0.1` i wygląda jak automatyka. Odróżnić go od
+  kontrolerów działających w procesie k3s da się tylko po `authentication.kubernetes.io/pod-name`,
+  które apiserver dokleja wyłącznie do żądań z poda. Dlatego 100159 pasuje na surową linię
+  (nazwa pola ma kropki i ukośnik), a nie na pole.
 
 ## Struktura repozytorium
 
@@ -739,12 +745,22 @@ Odrzucenia przez indexer: `sudo sh -c 'grep -ic "cannot index" /var/log/filebeat
   i na otwarcie `audit.log` kończy się ostrzeżeniem („UWAGA: …”), a nie błędem. Koszt: odbudowa przy
   niedziałającym Wazuhu ma ślepą plamę w audycie, ale wtedy i tak nic nie jest monitorowane.
   Odwrotny wybór (fail-closed) byłby właściwy, gdyby audyt był obowiązkiem, np. regulacyjnym.
+- **Wyciszenie localhostu ufa pochodzeniu żądania, nie samemu adresowi.** Reguły 100150–100156
+  traktują `sourceIPs=127.0.0.1` jako automatykę (kontrolery k3s łączą się przez pętlę zwrotną).
+  Pod z `hostNetwork: true` na węźle sterującym (master nie ma taintów) też łączy się z API przez
+  `127.0.0.1`, więc odczyt sekretów, exec i zmiany RBAC z takiego poda były niewidoczne — nie
+  wyciszone wyjątkiem, lecz poza wszystkimi regułami (brak śladu nawet na poziomie 0). Jedyny czysty
+  wyróżnik: apiserver dokleja `authentication.kubernetes.io/pod-name` wyłącznie do żądań z poda,
+  a kontrolery k3s działają w procesie k3s, nie w podzie. Reguła 100159 łapie kombinację
+  „localhost + pochodzenie z poda” (pomiar audit.log 19.12.2026: 0 takich żądań poza atakiem),
+  poziom 12 na Slacka. Zweryfikowane atakiem: pod `hostNetwork` na masterze czytający sekret przez
+  `127.0.0.1:6443` nie zostawiał śladu w `alerts.json`, po regule trafia na Slacka.
 
 ## Powiadomienia (Slack)
 
 Alerty od poziomu 12 (`wazuh_slack_alert_level`) trafiają na kanał `#wazuh-alerty` przez wbudowaną
 integrację Wazuha (`wazuh-integratord`, skrypt `/var/ossec/integrations/slack`) i Incoming Webhook Slacka.
-Dziś to reguły 100103, 100118, 100121, 100130, 100140, 100152, 100153, 100156, 100158. Każdy alert to osobna wiadomość (integracja nie ma limitu
+Dziś to reguły 100103, 100118, 100121, 100130, 100140, 100152, 100153, 100156, 100158, 100159. Każdy alert to osobna wiadomość (integracja nie ma limitu
 jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w szum.
 
 - Adres webhooka jest w Vaulcie (`vault_wazuh_slack_webhook_url`). Kto go zna, może pisać na kanał,
