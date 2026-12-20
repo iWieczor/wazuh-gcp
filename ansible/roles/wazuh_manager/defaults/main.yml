@@ -5,6 +5,19 @@ wazuh_registration_password: ""
 # (CI: brak Vaulta). Na serwerze z Vaulta: group_vars/all/main.yml.
 wazuh_admin_password: ""
 
+# Użytkownik indexera dla lokalnego agenta AI (tasks/ai_reader.yml). Puste hasło = pomijamy
+# (CI: brak Vaulta). Na serwerze z Vaulta: group_vars/all/main.yml.
+wazuh_ai_reader_user: wazuh-ai
+wazuh_ai_reader_password: ""
+wazuh_ai_reader_role: wazuh_ai_read
+wazuh_ai_reader_role_body:
+  description: "Lokalny agent AI: odczyt alertów, nic więcej"
+  # msearch, scroll, mget: operacje odczytu na poziomie klastra
+  cluster_permissions: [cluster_composite_ops_ro]
+  index_permissions:
+    - index_patterns: ["wazuh-alerts-*"]
+      allowed_actions: [read]
+
 # Powiadomienia na Slacku (pusty adres = integracja wyłączona i usunięta z ossec.conf)
 wazuh_slack_webhook_url: ""
 wazuh_slack_alert_level: 12

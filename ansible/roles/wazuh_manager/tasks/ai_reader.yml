@@ -1,0 +1,117 @@
+# --- użytkownik indexera dla lokalnego agenta AI (repo wazuh-ai-agent) ---
+# Tylko odczyt indeksów wazuh-alerts-*: bez inwentarza agentów (wazuh-states-*),
+# bez konfiguracji security, bez zapisu. Rola i przypisanie przez REST API wtyczki
+# security, certyfikatem administratora (jak retencja). Hasło użytkownika sprawdzamy
+# jak hasło admin: 200 = zgodne, 401 = brak użytkownika albo inne hasło, więc ustawiamy.
+# Puste hasło = cały plik pominięty (CI renderuje rolę bez Vaulta).
+
+- name: Użytkownik indexera dla agenta AI
+  when: wazuh_ai_reader_password | length > 0
+  block:
+    - name: Rola agenta AI (odczyt)
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/api/roles/{{ wazuh_ai_reader_role }}"
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+        client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+        status_code: [200, 404]
+      register: wazuh_ai_role_current
+      # świeża instalacja: indexer może jeszcze wstawać
+      retries: 10
+      delay: 15
+      until: wazuh_ai_role_current.status in [200, 404]
+      check_mode: false   # GET niczego nie zmienia; bez tego --check nie ma statusu
+
+    # Porównujemy tylko to, co ustawiamy: indexer dopisuje do roli własne pola
+    # (reserved, hidden, fls, masked_fields), więc pełne porównanie dawałoby zmianę co przebieg.
+    - name: Rola agenta AI (utworzenie lub zmiana)
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/api/roles/{{ wazuh_ai_reader_role }}"
+        method: PUT
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+        client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+        body_format: json
+        body: "{{ wazuh_ai_reader_role_body }}"
+        status_code: [200, 201]
+      vars:
+        wazuh_ai_role_live: >-
+          {{ (wazuh_ai_role_current.json | default({}, true))[wazuh_ai_reader_role] | default({}) }}
+      when: >-
+        wazuh_ai_role_live.cluster_permissions | default([]) | sort
+        != wazuh_ai_reader_role_body.cluster_permissions | sort
+        or wazuh_ai_role_live.index_permissions | default([]) | map(attribute='index_patterns') | list
+        != wazuh_ai_reader_role_body.index_permissions | map(attribute='index_patterns') | list
+        or wazuh_ai_role_live.index_permissions | default([]) | map(attribute='allowed_actions') | list
+        != wazuh_ai_reader_role_body.index_permissions | map(attribute='allowed_actions') | list
+      changed_when: true
+
+    - name: Przypisanie roli do użytkownika (odczyt)
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/api/rolesmapping/{{ wazuh_ai_reader_role }}"
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+        client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+        status_code: [200, 404]
+      register: wazuh_ai_mapping_current
+      check_mode: false
+
+    - name: Przypisanie roli do użytkownika (utworzenie lub zmiana)
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/api/rolesmapping/{{ wazuh_ai_reader_role }}"
+        method: PUT
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+        client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+        body_format: json
+        body:
+          users: ["{{ wazuh_ai_reader_user }}"]
+        status_code: [200, 201]
+      vars:
+        wazuh_ai_mapping_live: >-
+          {{ (wazuh_ai_mapping_current.json | default({}, true))[wazuh_ai_reader_role] | default({}) }}
+      when: wazuh_ai_mapping_live.users | default([]) != [wazuh_ai_reader_user]
+      changed_when: true
+
+    # Hasła nie da się odczytać (indexer trzyma skrót), więc sprawdzamy, czy działa.
+    - name: Hasło agenta AI z Vaulta działa? (odczyt)
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/authinfo"
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        url_username: "{{ wazuh_ai_reader_user }}"
+        url_password: "{{ wazuh_ai_reader_password }}"
+        force_basic_auth: true
+        status_code: [200, 401]
+      register: wazuh_ai_auth
+      no_log: true
+      check_mode: false
+
+    - name: Użytkownik agenta AI (utworzenie lub nowe hasło)
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/api/internalusers/{{ wazuh_ai_reader_user }}"
+        method: PUT
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+        client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+        body_format: json
+        body:
+          password: "{{ wazuh_ai_reader_password }}"
+          description: "Lokalny agent AI (repo wazuh-ai-agent): tylko odczyt wazuh-alerts-*"
+        status_code: [200, 201]
+      no_log: true
+      when: wazuh_ai_auth.status == 401
+      changed_when: true
+
+    # Kontrola końcowa: logowanie działa i użytkownik ma dokładnie naszą rolę.
+    # Pomijana w --check, bo wtedy użytkownik mógł nie zostać utworzony.
+    - name: Agent AI loguje się i ma rolę tylko do odczytu
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_plugins/_security/authinfo"
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        url_username: "{{ wazuh_ai_reader_user }}"
+        url_password: "{{ wazuh_ai_reader_password }}"
+        force_basic_auth: true
+      register: wazuh_ai_authinfo
+      no_log: true
+      failed_when: wazuh_ai_reader_role not in wazuh_ai_authinfo.json.roles | default([])
+      when: not ansible_check_mode
