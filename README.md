@@ -272,6 +272,8 @@ ansible/
     wazuh_manager/
       templates/ossec.conf.j2    pełna konfiguracja managera (jedyne źródło ossec.conf)
       tasks/ai_reader.yml        użytkownik indexera tylko do odczytu dla agenta AI (wazuh-ai-agent)
+      tasks/heartbeat.yml        heartbeat (dead man's switch): skrypt, timer systemd co 5 min
+      files/wazuh-heartbeat.sh   sprawdza usługi, agenty, świeże alerty w indexerze i dysk; ping do healthchecks.io
 wazuh/
   VERSION                        wersja Wazuha (X.Y.Z) dla serwera i CI
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
@@ -800,6 +802,41 @@ gcloud compute ssh k3s-master --tunnel-through-iap --project=devops-automation-5
   --zone=europe-central2-a --command="sudo rm /usr/local/bin/k3s-wazuh-test"
 ```
 
+## Heartbeat (dead man's switch)
+
+Integracja Slacka działa tylko wtedy, gdy działa Wazuh. Gdy padnie manager, indexer albo cała maszyna,
+na `#wazuh-alerty` jest cisza, która wygląda jak spokojny dzień. Dlatego serwer co 5 minut sam sprawdza
+potok i melduje się w zewnętrznej usłudze [healthchecks.io](https://healthchecks.io) (plan darmowy).
+Alarm podnosi healthchecks.io, nie Wazuh, więc przychodzi także wtedy, gdy maszyna w ogóle nie działa.
+
+Skrypt `/usr/local/sbin/wazuh-heartbeat` (timer `wazuh-heartbeat.timer`, pierwszy przebieg 10 min po starcie
+maszyny) sprawdza:
+
+| Co | Próg (`defaults/main.yml`) |
+|---|---|
+| usługi `wazuh-manager`, `wazuh-indexer`, `wazuh-dashboard` | muszą działać |
+| aktywne agenty (`agent_control -l`, bez managera) | `wazuh_heartbeat_min_agents`: 3 |
+| nowe alerty w `wazuh-alerts-*` | `wazuh_heartbeat_max_silence_min`: 30 min bez alertu = problem |
+| zajętość dysku `/` | `wazuh_heartbeat_disk_max_pct`: 85% (indexer przy 95% przestaje przyjmować alerty) |
+
+Próg ciszy dobrany pomiarem (20.12.2026): w każdym 30-minutowym okienku z ostatniej doby było od 10
+do 6017 alertów, ani jednego pustego.
+
+- Wszystko OK: ping. Problem: `/fail` z listą problemów (widoczna w healthchecks.io i w `journalctl -u wazuh-heartbeat`).
+  Brak pingu przez 5 min + 15 min zapasu (Period / Grace): alarm.
+- Powiadomienia (e-mail i Slack przez aplikację healthchecks.io, niezależną od webhooka Wazuha) przychodzą
+  przy zmianie stanu: raz przy awarii, raz po powrocie.
+- Adres pingu jest w Vaulcie (`vault_wazuh_heartbeat_url`), na serwerze w `/etc/wazuh-heartbeat.env` (0600).
+  Kto go zna, może meldować się za serwer i zagłuszyć alarm.
+- Check w healthchecks.io jest utworzony ręcznie. Odtworzenie: Add Check, Period 5 min, Grace 15 min,
+  integracje e-mail i Slack, nowy adres pingu do Vaulta.
+
+Test (20.12.2026): zatrzymanie panelu daje alarm z treścią `wazuh-dashboard nie działa`, uruchomienie: powrót.
+```bash
+sudo systemctl stop wazuh-dashboard && sudo systemctl start wazuh-heartbeat.service
+sudo systemctl start wazuh-dashboard && sudo systemctl start wazuh-heartbeat.service
+```
+
 ## Retencja alertów
 
 Alerty są przechowywane **30 dni** (`wazuh_alerts_retention_days`), potem usuwane automatycznie:
@@ -812,7 +849,7 @@ Okres wynika z zasady ograniczenia przechowywania z RODO: alerty zawierają adre
 Projekt nie podlega PCI DSS (12 miesięcy) ani KRI. Przy obecnym ruchu (6–30 MB dziennie) to poniżej 1 GB.
 
 Baza podatności (`/var/ossec/queue/vd`, około 14 GB) ma stały rozmiar i nie jest objęta retencją.
-Przy zajętości dysku 95% indexer przestaje przyjmować alerty, więc zajętość warto obserwować (`df -h /`).
+Przy zajętości dysku 95% indexer przestaje przyjmować alerty. Heartbeat alarmuje już od 85% (sekcja „Heartbeat”).
 
 ## Koszty
 
@@ -823,6 +860,9 @@ gcloud compute instances start wazuh --project="$WAZUH_PROJECT" --zone="$WAZUH_Z
 ```
 Zatrzymana maszyna nalicza tylko koszt dysku. Agenty przez jakiś czas buforują zdarzenia; przy dłuższej
 przerwie część z nich przepada.
+
+Przed celowym zatrzymaniem maszyny wstrzymaj check w healthchecks.io (Pause), a po starcie go wznów.
+Inaczej przyjdzie alarm, zresztą słuszny: zatrzymany Wazuh niczego nie monitoruje.
 
 ## Agent AI (osobne repozytorium)
 
