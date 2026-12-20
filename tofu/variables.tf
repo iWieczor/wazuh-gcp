@@ -83,3 +83,13 @@ variable "wazuh_boot_snapshot" {
   type        = string
   default     = null
 }
+
+variable "ai_agent_operator" {
+  description = "Konto Google, które może podszywać się pod wazuh-ai-reader (lokalny agent AI)"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+$", var.ai_agent_operator))
+    error_message = "ai_agent_operator: adres e-mail konta Google."
+  }
+}

@@ -16,3 +16,5 @@ agent_cidrs = [
 ]
 
 inkwell_network = "https://www.googleapis.com/compute/v1/projects/devops-automation-514010/global/networks/inkwell-vpc"
+
+ai_agent_operator = "igor.wieczorek.1994@gmail.com"

@@ -187,3 +187,40 @@ resource "google_storage_bucket_iam_member" "tofu_apply_state" {
   role   = "roles/storage.admin"
   member = google_service_account.tofu_apply.member
 }
+
+# --- lokalny agent AI (repo wazuh-ai-agent): tylko tunel do indexera ---
+# Agent działa na komputerze właściciela. Nie ma kluczy: właściciel podszywa się
+# pod to konto swoim zalogowanym gcloud. OS Login bez "Admin", czyli bez sudo:
+# agent może zestawić tunel SSH, ale nie może niczego zmienić na maszynie.
+resource "google_service_account" "ai_reader" {
+  account_id   = "wazuh-ai-reader"
+  display_name = "Agent AI (lokalnie): odczyt alertów przez tunel IAP"
+}
+
+resource "google_service_account_iam_member" "ai_reader_impersonation" {
+  service_account_id = google_service_account.ai_reader.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "user:${var.ai_agent_operator}"
+}
+
+resource "google_project_iam_member" "ai_reader" {
+  for_each = toset([
+    "roles/iap.tunnelResourceAccessor", # tunel IAP do maszyny
+    "roles/compute.viewer",             # gcloud musi znaleźć maszynę, żeby zestawić tunel
+  ])
+
+  project = var.project_id
+  role    = each.value
+  member  = google_service_account.ai_reader.member
+}
+
+resource "google_compute_instance_iam_member" "ai_reader_os_login" {
+  instance_name = google_compute_instance.wazuh.name
+  zone          = google_compute_instance.wazuh.zone
+  role          = "roles/compute.osLogin"
+  member        = google_service_account.ai_reader.member
+
+  lifecycle {
+    replace_triggered_by = [google_compute_instance.wazuh.id]
+  }
+}

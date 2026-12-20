@@ -130,6 +130,7 @@ jobs:
           allowed='google_compute_instance.wazuh
           google_compute_disk_resource_policy_attachment.wazuh_snapshots
           google_compute_instance_iam_member.github_deploy_os_admin'
+          google_compute_instance_iam_member.ai_reader_os_login'
           deleted=$(tofu show -json tfplan \
             | jq -r '.resource_changes[] | select(.change.actions | index("delete")) | .address' | sort)
           echo "Do usunięcia (i ponownego utworzenia):"; echo "$deleted"
