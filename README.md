@@ -271,6 +271,7 @@ ansible/
   roles/
     wazuh_manager/
       templates/ossec.conf.j2    pełna konfiguracja managera (jedyne źródło ossec.conf)
+      tasks/ai_reader.yml        użytkownik indexera tylko do odczytu dla agenta AI (wazuh-ai-agent)
 wazuh/
   VERSION                        wersja Wazuha (X.Y.Z) dla serwera i CI
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
@@ -334,10 +335,11 @@ ansible-inventory --graph
 ansible localhost -m debug -a "msg={{ wazuh_registration_password | length }}"   # długość hasła, nie jego treść
 ```
 
-`vault.yml` zawiera trzy sekrety:
+`vault.yml` zawiera cztery sekrety:
 - `vault_wazuh_registration_password`: to samo hasło rejestracji agentów co w Vaulcie repozytorium Inkwell,
 - `vault_wazuh_slack_webhook_url`: adres webhooka Slacka (sekcja „Powiadomienia”),
 - `vault_wazuh_admin_password`: hasło użytkownika `admin` panelu i indexera (sekcja „Panel”).
+- `vault_wazuh_ai_reader_password`: hasło użytkownika indexera `wazuh-ai` (sekcja „Agent AI”).
 
 Edycja: `EDITOR=nano ansible-vault edit inventory/group_vars/all/vault.yml`.
 
@@ -539,6 +541,9 @@ Dwa niezależne workflowy, każdy z własnym środowiskiem, kontem i pulą Workl
   Chronią je warunek WIF, środowisko `infra` z zatwierdzeniem i akcje przypięte po SHA (aktualizacje przez Dependabota).
 - **Konto `github-deploy`** ma tylko: tunel IAP, odczyt maszyn i SSH z sudo przez OS Login,
   nadane **na maszynie** `wazuh` (zasób zależny od maszyny, odtwarzany razem z nią).
+- **Konto `wazuh-ai-reader`** (lokalny agent AI, sekcja „Agent AI”) nie jest używane przez CI. Właściciel
+  podszywa się pod nie swoim `gcloud` (`serviceAccountTokenCreator` nadane na koncie, nie w projekcie).
+  Ma tylko tunel IAP, odczyt maszyn i OS Login **bez sudo** na maszynie `wazuh`.
 - **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
 - **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
 - **Publiczne repo, więc publiczne plany.** Komentarze, podsumowania przebiegów i artefakt `tfplan` (1 dzień)
@@ -646,6 +651,10 @@ Odbudowa od czystego obrazu po przejściu na OpenTofu nie była jeszcze testowan
 (odtworzenie ze snapshotu: wyżej). Wynik z Ansible (8.12.2026):
 usunięcie 2 min 20 s, od pustego projektu do działającego Wazuha 10 min 43 s, agenty wróciły jako `Active`
 bez ręcznych kroków.
+
+Odbudowa od czystego obrazu tworzy nowe CA indexera. Agent AI (`wazuh-ai-agent`) zgłosi wtedy błąd
+certyfikatu i trzeba pobrać nowy `root-ca.pem` (README agenta: Uruchomienie). Odtworzenia ze snapshotu
+to nie dotyczy: certyfikaty są na tym samym dysku.
 
 ### Przeniesienie do innego projektu
 
@@ -772,6 +781,10 @@ jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w
   ```yaml
   display_information:
     name: Wazuh
+  features:
+    bot_user:
+      display_name: Wazuh
+      always_online: false
   oauth_config:
     scopes:
       bot:
@@ -810,6 +823,26 @@ gcloud compute instances start wazuh --project="$WAZUH_PROJECT" --zone="$WAZUH_Z
 ```
 Zatrzymana maszyna nalicza tylko koszt dysku. Agenty przez jakiś czas buforują zdarzenia; przy dłuższej
 przerwie część z nich przepada.
+
+## Agent AI (osobne repozytorium)
+
+[wazuh-ai-agent](https://github.com/iWieczor/wazuh-ai-agent): lokalny agent na komputerze z GPU (Ollama,
+`qwen3:8b`), który ocenia alerty od poziomu 12 i wysyła analizy na osobny kanał `#wazuh-ai`. Agent sam
+pobiera alerty z indexera przez tunel IAP; Wazuh o nim nie wie (brak bloku `<integration>`), więc wyłączony
+komputer z agentem nie wpływa na serwer ani na powiadomienia na `#wazuh-alerty`.
+
+Po stronie tego repo:
+
+- **`tofu/iam.tf`:** konto `wazuh-ai-reader` (podszywanie się właściciela, tunel IAP, `compute.osLogin`
+  bez sudo na maszynie). Uprawnienie na maszynie jest odtwarzane razem z nią, więc jest na liście
+  dozwolonych usunięć w kontroli planu `restore.yml`. Sprawdzone z komputera agenta: `sudo` niedostępne,
+  brak dostępu do `/var/ossec/logs/alerts`.
+- **`ansible/roles/wazuh_manager/tasks/ai_reader.yml`:** rola `wazuh_ai_read` (odczyt `wazuh-alerts-*`),
+  przypisanie i użytkownik `wazuh-ai` z hasłem z Vaulta. Każdy przebieg sprawdza logowanie i rolę; po
+  odbudowie (narzędzie do haseł wgrywa użytkowników z pliku) odtwarza użytkownika. Drugi przebieg
+  deployu: `changed=0`. Sprawdzone (403): `wazuh-states-*`, zapis do `wazuh-alerts-*`, lista
+  użytkowników indexera, ustawienia klastra. Ryzyko szczątkowe: wbudowana rola OpenSearch `own_index`
+  pozwala zapisać indeks o nazwie `wazuh-ai`; alertów to nie dotyczy.
 
 ## Powiązane zmiany w repozytorium Inkwell
 
