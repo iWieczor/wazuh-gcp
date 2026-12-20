@@ -7,3 +7,4 @@ wazuh_agent_groups: [inkwell, k3s-master]
 wazuh_registration_password: "{{ vault_wazuh_registration_password }}"
 wazuh_slack_webhook_url: "{{ vault_wazuh_slack_webhook_url }}"
 wazuh_admin_password: "{{ vault_wazuh_admin_password }}"
+wazuh_ai_reader_password: "{{ vault_wazuh_ai_reader_password }}"

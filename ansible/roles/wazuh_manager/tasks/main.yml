@@ -151,6 +151,11 @@
 - name: Hasło admin z Vaulta
   ansible.builtin.import_tasks: admin_password.yml
 
+# Po haśle admin: narzędzie do haseł przy odbudowie wgrywa użytkowników indexera z pliku,
+# a ten krok co przebieg sprawdza i w razie potrzeby odtwarza użytkownika agenta AI.
+- name: Użytkownik indexera dla agenta AI
+  ansible.builtin.import_tasks: ai_reader.yml
+
 - name: Retencja alertów
   ansible.builtin.import_tasks: retention.yml
 
