@@ -1,0 +1,48 @@
+# --- heartbeat (dead man's switch): co 5 min ping do healthchecks.io ---
+# Alarm podnosi healthchecks.io, nie Wazuh: działa także, gdy padła cała maszyna
+# albo integracja Slacka w Wazuhu. Puste URL = pomijamy (CI renderuje rolę bez Vaulta).
+
+- name: Heartbeat
+  when: wazuh_heartbeat_url | length > 0
+  block:
+    - name: Skrypt heartbeat
+      ansible.builtin.copy:
+        src: wazuh-heartbeat.sh
+        dest: /usr/local/sbin/wazuh-heartbeat
+        owner: root
+        group: root
+        mode: "0750"
+
+    # Adres pingu to sekret: kto go zna, może meldować się za serwer i zagłuszyć alarm.
+    - name: Konfiguracja heartbeat
+      ansible.builtin.copy:
+        content: |
+          HEARTBEAT_URL="{{ wazuh_heartbeat_url }}"
+          MIN_AGENTS={{ wazuh_heartbeat_min_agents }}
+          MAX_SILENCE_MIN={{ wazuh_heartbeat_max_silence_min }}
+          DISK_MAX_PCT={{ wazuh_heartbeat_disk_max_pct }}
+        dest: /etc/wazuh-heartbeat.env
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Jednostki systemd heartbeat
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /etc/systemd/system/{{ item }}
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [wazuh-heartbeat.service, wazuh-heartbeat.timer]
+      register: wazuh_heartbeat_units
+
+    # W --check pliki jednostek nie są naprawdę kopiowane, więc systemd ich nie zna.
+    # Pomijamy tylko wtedy; po wdrożeniu --check sprawdza timer normalnie.
+    - name: Timer heartbeat włączony
+      ansible.builtin.systemd_service:
+        name: wazuh-heartbeat.timer
+        state: started
+        enabled: true
+        daemon_reload: "{{ wazuh_heartbeat_units.changed }}"
+      when: not (ansible_check_mode and wazuh_heartbeat_units.changed)

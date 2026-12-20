@@ -1,0 +1,10 @@
+[Unit]
+Description=Wazuh heartbeat co 5 minut
+
+[Timer]
+# Po starcie maszyny indexer potrzebuje kilku minut; wcześniejszy przebieg dałby fałszywe /fail.
+OnBootSec=10min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
