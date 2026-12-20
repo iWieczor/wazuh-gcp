@@ -33,6 +33,14 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
+      # Ta sama kontrola co asercja w roli, ale już w PR-ze: podbicie wazuh/VERSION
+      # bez podmiany instalatora (albo odwrotnie) jest czerwone przed merge'em.
+      - name: Instalator zgodny z wazuh/VERSION
+        run: |
+          v=$(tr -d '[:space:]' < ../wazuh/VERSION)
+          grep -qx "readonly wazuh_version=\"$v\"" roles/wazuh_manager/files/wazuh-install.sh \
+            || { echo "::error::files/wazuh-install.sh nie instaluje wersji $v z wazuh/VERSION"; exit 1; }
+
       - name: Składnia playbooków
         run: ansible-playbook --syntax-check playbooks/*.yml
 
