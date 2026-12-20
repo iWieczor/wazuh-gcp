@@ -1,0 +1,8 @@
+[Unit]
+Description=Wazuh heartbeat (dead man's switch, healthchecks.io)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wazuh-heartbeat

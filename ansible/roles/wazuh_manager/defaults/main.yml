@@ -73,3 +73,10 @@ wazuh_k8s_audit_template:
           requestObject:
             type: object
             enabled: false
+
+# Heartbeat (dead man's switch, tasks/heartbeat.yml): co 5 min ping do healthchecks.io.
+# Pusty adres = pomijamy (CI: brak Vaulta). Na serwerze z Vaulta: group_vars/all/main.yml.
+wazuh_heartbeat_url: ""
+wazuh_heartbeat_min_agents: 3          # aktywne agenty (bez managera)
+wazuh_heartbeat_max_silence_min: 30    # tyle minut bez nowego alertu w indexerze = problem
+wazuh_heartbeat_disk_max_pct: 85       # indexer przy 95% przechodzi w tryb tylko do odczytu
