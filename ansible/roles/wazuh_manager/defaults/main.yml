@@ -29,8 +29,6 @@ wazuh_config_dir: "{{ playbook_dir }}/../../wazuh"
 
 # Pełna wersja z wazuh/VERSION (ten sam plik czyta CI), np. 4.14.11
 wazuh_version: "{{ lookup('ansible.builtin.file', wazuh_config_dir ~ '/VERSION') | trim }}"
-# Gałąź dla adresu instalatora, np. 4.14
-wazuh_version_branch: "{{ wazuh_version.split('.')[:2] | join('.') }}"
 
 # Retencja alertów (indeksy wazuh-alerts-* i pliki w logs/alerts, logs/archives)
 wazuh_alerts_retention_days: 30
