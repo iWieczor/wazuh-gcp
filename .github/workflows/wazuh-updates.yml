@@ -17,7 +17,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Porównanie z packages.wazuh.com
+      # Adres instalatora zawiera gałąź (np. 4.14), więc sam nigdy nie pokaże 4.15.
+      # Tylko tagi vX.Y.Z: bez wersji alfa, beta i rc.
+      - name: Najnowsza wersja Wazuha (tagi)
+        run: |
+          v=$(tr -d '[:space:]' < wazuh/VERSION)
+          tags=$(git ls-remote --tags --refs https://github.com/wazuh/wazuh)
+          all=$(grep -oP 'refs/tags/v\K\d+\.\d+\.\d+$' <<< "$tags" | sort -V)
+          newest=$(tail -n 1 <<< "$all")
+          same_major=$(grep -E "^${v%%.*}\." <<< "$all" | tail -n 1)
+          [ -n "$same_major" ] || { echo "::error::Brak tagów ${v%%.*}.x w wazuh/wazuh"; exit 1; }
+          if [ "${newest%%.*}" -gt "${v%%.*}" ]; then
+            echo "::warning::Jest nowa wersja główna: Wazuh $newest (w repo $v), wymaga migracji"
+            echo "Nowa wersja główna: $newest" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$(printf '%s\n' "$v" "$same_major" | sort -V | tail -n 1)" != "$v" ]; then
+            echo "::error::Dostępny Wazuh $same_major (w repo $v)"; exit 1
+          fi
+
+      - name: Instalator z packages.wazuh.com
         run: |
           v=$(tr -d '[:space:]' < wazuh/VERSION)
           sha=$(tr -d '[:space:]' < wazuh/INSTALLER_SHA256)
