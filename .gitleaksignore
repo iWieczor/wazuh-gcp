@@ -1,0 +1,2 @@
+# README: test odrzuconego żądania do API k3s, celowo zły token (odpowiedź 401), nie sekret
+01c48337910c6462d9ea7f863b2f9edf543b545a:README.md:curl-auth-header:268
