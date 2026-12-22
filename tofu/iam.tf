@@ -84,12 +84,12 @@ resource "google_iam_workload_identity_pool_provider" "github_plan" {
     "google.subject"       = "assertion.sub"
     "attribute.repository" = "assertion.repository"
   }
-  # PR-y z tego repo oraz push do main (plan przed zatwierdzeniem apply)
+  # PR-y z tego repo oraz, tylko z main: push (plan przed apply), schedule i workflow_dispatch (drift.yml)
   attribute_condition = join(" && ", [
     "assertion.repository=='${var.github_repo}'",
     "assertion.repository_id=='${var.github_repo_id}'",
     "assertion.repository_owner_id=='${var.github_owner_id}'",
-    "(assertion.event_name=='pull_request' || (assertion.event_name=='push' && assertion.ref=='refs/heads/main'))",
+    "(assertion.event_name=='pull_request' || (assertion.event_name in ['push', 'schedule', 'workflow_dispatch'] && assertion.ref=='refs/heads/main'))",
   ])
 
   oidc {
