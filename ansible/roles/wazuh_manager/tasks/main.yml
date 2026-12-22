@@ -151,6 +151,12 @@
       ansible.builtin.fail:
         msg: "Wdrożenie reguł przerwane, zmienione pliki przywrócono. Powód: {{ wazuh_config_test.stderr | default('błąd kopiowania plików') }}"
 
+# Restart od razu, nie na końcu: niżej są kroki zależne od indexera. Gdyby któryś padł,
+# handler by się nie wykonał, a następny przebieg nie widziałby już zmian w plikach
+# i skończyłby się na zielono ze starymi regułami w pamięci managera.
+- name: Zastosuj konfigurację, dekodery i reguły przed krokami zależnymi od indexera
+  ansible.builtin.meta: flush_handlers
+
 - name: Wazuh manager działa
   ansible.builtin.systemd_service:
     name: wazuh-manager
@@ -172,8 +178,6 @@
   ansible.builtin.import_tasks: index_template.yml
 
 # Przed heartbeatem: jego timer rusza dopiero, gdy agenty są z powrotem, inaczej zgłosiłby awarię.
-- name: Zastosuj zmiany konfiguracji przed sprawdzeniem agentów
-  ansible.builtin.meta: flush_handlers
 
 - name: Agenty wróciły po aktualizacji
   ansible.builtin.command: /var/ossec/bin/agent_control -l
