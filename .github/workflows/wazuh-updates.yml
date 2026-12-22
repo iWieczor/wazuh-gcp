@@ -1,0 +1,34 @@
+name: Nowa wersja Wazuha
+
+# Co tydzień porównuje oficjalny instalator z wersją i skrótem w repo.
+# Czerwony przebieg = czas zaplanować aktualizację albo wyjaśnić podmianę pliku.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 5 * * 1"   # poniedziałek 05:37 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Porównanie z packages.wazuh.com
+        run: |
+          v=$(tr -d '[:space:]' < wazuh/VERSION)
+          sha=$(tr -d '[:space:]' < wazuh/INSTALLER_SHA256)
+          curl -fsSL --retry 3 -o /tmp/upstream.sh "https://packages.wazuh.com/${v%.*}/wazuh-install.sh"
+          up_v=$(sed -n 's/^readonly wazuh_version="\(.*\)"$/\1/p' /tmp/upstream.sh)
+          up_sha=$(sha256sum /tmp/upstream.sh | cut -d' ' -f1)
+          [ -n "$up_v" ] || { echo "::error::Brak wazuh_version w oficjalnym instalatorze"; exit 1; }
+          if [ "$up_v" != "$v" ]; then
+            echo "::error::Dostępny Wazuh $up_v (w repo $v), skrót: $up_sha"; exit 1
+          fi
+          if [ "$up_sha" != "$sha" ]; then
+            echo "::error::Wersja $v ta sama, ale plik się zmienił: $up_sha"; exit 1
+          fi
+          echo "Aktualne: $v" >> "$GITHUB_STEP_SUMMARY"

@@ -172,9 +172,9 @@
   ansible.builtin.import_tasks: heartbeat.yml
 
 # --- wersja: serwer musi mieć dokładnie wersję z wazuh/VERSION ---
-# Na końcu, nie zaraz po instalacji: przy odbudowie instalator bierze najnowszy patch z gałęzi,
-# a asercja w środku przerwałaby playbook przed wgraniem reguł. Tak serwer jest w pełni
-# skonfigurowany, a niezgodność kończy przebieg na czerwono.
+# Na końcu, nie zaraz po instalacji: asercja w środku przerwałaby playbook przed wgraniem reguł.
+# Tak serwer jest w pełni skonfigurowany, a niezgodność (np. wazuh/VERSION podbite
+# bez aktualizacji serwera) kończy przebieg na czerwono.
 - name: Pakiety Wazuha bez aktualizacji poza kodem (apt hold)
   ansible.builtin.dpkg_selections:
     name: "{{ item }}"
