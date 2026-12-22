@@ -273,6 +273,7 @@ ansible/
       templates/ossec.conf.j2    pełna konfiguracja managera (jedyne źródło ossec.conf)
       tasks/ai_reader.yml        użytkownik indexera tylko do odczytu dla agenta AI (wazuh-ai-agent)
       tasks/heartbeat.yml        heartbeat (dead man's switch): skrypt, timer systemd co 5 min
+      tasks/upgrade.yml          aktualizacja Wazuha do wazuh/VERSION (tylko ze zgodą z deploy.yml)
       files/wazuh-heartbeat.sh   sprawdza usługi, agenty, świeże alerty w indexerze i dysk; ping do healthchecks.io
 wazuh/
   VERSION                        wersja Wazuha (X.Y.Z) dla serwera i CI
