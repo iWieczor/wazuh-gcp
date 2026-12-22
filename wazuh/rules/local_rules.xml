@@ -257,9 +257,9 @@
     <decoded_as>json</decoded_as>
     <field name="apiVersion">^audit\.k8s\.io</field>
     <field name="stage">^ResponseComplete$</field>
-    <field name="objectRef.subresource">^exec$</field>
+    <field name="objectRef.subresource">^exec$|^attach$</field>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
-    <description>k3s: kubectl exec do poda spoza automatyzacji (IP: $(sourceIPs))</description>
+    <description>k3s: kubectl $(objectRef.subresource) do poda spoza automatyzacji (IP: $(sourceIPs))</description>
     <mitre>
         <id>T1609</id>
     </mitre>
@@ -388,7 +388,7 @@
     <field name="stage">^ResponseComplete$</field>
     <field name="sourceIPs" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <match type="pcre2">"authentication\.kubernetes\.io/pod-name"</match>
-    <description>k3s: pod łączy się z API przez loopback hosta (hostNetwork), omija wyciszenie automatyzacji (user: \$(user.username))</description>
+    <description>k3s: pod łączy się z API przez loopback hosta (hostNetwork), omija wyciszenie automatyzacji (user: $(user.username))</description>
     <mitre>
         <id>T1610</id>
     </mitre>
