@@ -209,7 +209,7 @@ a dopiero potem ewentualnie dopisuje do wyjątków.
   Ostatniego wpisu nie da się podrobić z sieci (TCP/TLS wymaga pakietu zwrotnego), a być `127.0.0.1` może tylko ktoś już
   na masterze — co łapią inne czujniki (logowanie SSH, FIM na `/etc/rancher/k3s`). Detekcja jest więc warstwowa.
 - **`kubectl exec` to `verb=get`** (websocket, k3s 1.37), nie `create`. Reguła kotwiczy na
-  `objectRef.subresource=exec`, nigdy na verbie. Exec loguje też dwa etapy (`ResponseStarted` + `ResponseComplete`
+  objectRef.subresource` (`exec` lub `attach`), nigdy na verbie. Exec loguje też dwa etapy (`ResponseStarted` + `ResponseComplete`
   z tym samym `auditID`) — żeby nie dublować alertu, `ResponseStarted` jest w `omitStages` polityki,
   a reguły pinują `stage=ResponseComplete`.
 - **Pola zagnieżdżone Wazuh trzyma jako string w zapisie repr Pythona** (apostrofy, `True`), nie JSON-owym.
