@@ -35,6 +35,9 @@ wazuh_version: "{{ lookup('ansible.builtin.file', wazuh_config_dir ~ '/VERSION')
 wazuh_installer_url: "https://github.com/iWieczor/wazuh-gcp/releases/download/wazuh-installer-{{ wazuh_version }}/wazuh-install.sh"
 wazuh_installer_sha256: "{{ lookup('ansible.builtin.file', wazuh_config_dir ~ '/INSTALLER_SHA256') | trim }}"
 
+# Zgoda na aktualizację działającego serwera (tasks/upgrade.yml). true daje tylko deploy.yml po snapshocie.
+wazuh_upgrade_allowed: false
+
 # Retencja alertów (indeksy wazuh-alerts-* i pliki w logs/alerts, logs/archives)
 wazuh_alerts_retention_days: 30
 

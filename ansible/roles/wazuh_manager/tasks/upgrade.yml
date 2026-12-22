@@ -1,0 +1,120 @@
+# --- aktualizacja Wazuha do wersji z wazuh/VERSION ---
+# Działa tylko, gdy serwer ma STARSZĄ wersję i jest zgoda (wazuh_upgrade_allowed=true).
+# Zgodę daje deploy.yml po zrobieniu snapshotu; domyślnie jej nie ma.
+# Panel jest aktualizowany ostatni: po awarii w połowie jego stara wersja sprawia,
+# że następny przebieg dokończy aktualizację.
+- name: Zainstalowane pakiety (przed aktualizacją)
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Czy serwer ma starszą wersję niż wazuh/VERSION
+  ansible.builtin.set_fact:
+    wazuh_upgrade_needed: >-
+      {{ ['wazuh-indexer', 'wazuh-manager', 'wazuh-dashboard']
+         | select('in', ansible_facts.packages)
+         | map('extract', ansible_facts.packages)
+         | map('first') | map(attribute='version')
+         | map('regex_replace', '-.*$', '')
+         | select('version', wazuh_version, '<')
+         | list | length > 0 }}
+
+- name: Aktualizacja Wazuha
+  when:
+    - wazuh_upgrade_needed
+    - wazuh_upgrade_allowed | bool
+  block:
+    # Bez tego heartbeat zgłosiłby awarię w trakcie. Timer włącza z powrotem heartbeat.yml;
+    # gdy aktualizacja padnie, timer zostaje wyłączony i alarm przyjdzie z braku pingu.
+    - name: Wstrzymaj heartbeat
+      ansible.builtin.systemd_service:
+        name: wazuh-heartbeat.timer
+        state: stopped
+      when: wazuh_heartbeat_url | length > 0
+
+    - name: Zatrzymaj usługi korzystające z indexera
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: [filebeat, wazuh-dashboard, wazuh-manager]
+
+    # force-confold: zostają nasze pliki konfiguracyjne (opensearch.yml, jvm.options itd.)
+    - name: Pakiet wazuh-indexer
+      ansible.builtin.apt:
+        name: wazuh-indexer={{ wazuh_version }}-*
+        update_cache: true
+        allow_change_held_packages: true
+        dpkg_options: force-confdef,force-confold
+      async: 1800
+      poll: 15
+
+    - name: Uruchom wazuh-indexer
+      ansible.builtin.systemd_service:
+        name: wazuh-indexer
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Czekaj, aż indexer będzie gotowy
+      ansible.builtin.uri:
+        url: "{{ wazuh_indexer_url }}/_cluster/health"
+        ca_path: "{{ wazuh_indexer_certs }}/root-ca.pem"
+        client_cert: "{{ wazuh_indexer_certs }}/admin.pem"
+        client_key: "{{ wazuh_indexer_certs }}/admin-key.pem"
+      register: wazuh_indexer_health
+      retries: 30
+      delay: 10
+      until: wazuh_indexer_health.json.status | default('') in ['green', 'yellow']
+
+    - name: Pakiet wazuh-manager
+      ansible.builtin.apt:
+        name: wazuh-manager={{ wazuh_version }}-*
+        allow_change_held_packages: true
+        dpkg_options: force-confdef,force-confold
+      async: 1800
+      poll: 15
+
+    - name: Uruchom wazuh-manager
+      ansible.builtin.systemd_service:
+        name: wazuh-manager
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Szablon indeksów alertów w nowej wersji
+      ansible.builtin.get_url:
+        url: https://raw.githubusercontent.com/wazuh/wazuh/v{{ wazuh_version }}/extensions/elasticsearch/7.x/wazuh-template.json
+        dest: /etc/filebeat/wazuh-template.json
+        owner: root
+        group: root
+        mode: "0644"
+        force: true
+        timeout: 30
+
+    - name: Wgraj szablon i potoki Filebeata do indexera
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - filebeat setup --pipelines
+        - filebeat setup --index-management -E output.logstash.enabled=false
+      changed_when: true
+
+    - name: Uruchom Filebeata
+      ansible.builtin.systemd_service:
+        name: filebeat
+        state: started
+        enabled: true
+
+    - name: Pakiet wazuh-dashboard
+      ansible.builtin.apt:
+        name: wazuh-dashboard={{ wazuh_version }}-*
+        allow_change_held_packages: true
+        dpkg_options: force-confdef,force-confold
+      async: 1800
+      poll: 15
+
+# Przy każdym przebiegu: podnosi też usługi zatrzymane przez przerwaną aktualizację.
+- name: Usługi Wazuha działają
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: [wazuh-indexer, wazuh-manager, filebeat, wazuh-dashboard]
