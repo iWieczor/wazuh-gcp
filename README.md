@@ -740,6 +740,8 @@ Odrzucenia przez indexer: `sudo sh -c 'grep -ic "cannot index" /var/log/filebeat
 
 - **Brak publicznych portów.** SSH i panel są dostępne tylko przez IAP, a o dostępie decyduje IAM, nie adres IP.
   Zmienny domowy adres IP administratora nie ma znaczenia.
+- **Maszyna bez publicznego adresu.** Do internetu (apt, bazy podatności, Slack) wychodzi przez Cloud NAT,
+  który przepuszcza tylko połączenia zaczęte przez nią. Koszt: ok. 1 USD miesięcznie plus 0,045 USD za GiB.
 - **Agenty tylko z sieci klastra** (`10.10.0.0/24`, przez peering), z hasłem rejestracji.
 - **Hasła nie trafiają do logów**: zadania z sekretami mają `no_log: true`.
 - **Treść plików k3s nie opuszcza węzłów** (`report_changes="no"`).
@@ -941,8 +943,6 @@ Po stronie tego repo:
   są już zbierane, brakuje reguł,
 - automatyczne blokowanie IP po 100116 (active response, skrypt `firewall-drop`). Do przemyślenia: blokować
   na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
-- Cloud NAT zamiast efemerycznego publicznego IP maszyny (dziś firewall nie wpuszcza na nie ruchu,
-  ale bez publicznego adresu maszyny nie da się w ogóle zaadresować z internetu),
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
 - wyciszenia SAR-ów (subjectaccessreviews/tokenreviews)

@@ -41,6 +41,32 @@ resource "google_compute_firewall" "iap" {
   }
 }
 
+# --- wyjście do internetu bez publicznego adresu maszyny ---
+# apt, bazy podatności, Slack, healthchecks.io. NAT przepuszcza tylko połączenia zaczęte przez maszynę.
+resource "google_compute_router" "wazuh" {
+  name    = "wazuh-router"
+  region  = var.region
+  network = google_compute_network.wazuh.id
+}
+
+resource "google_compute_router_nat" "wazuh" {
+  name                               = "wazuh-nat"
+  router                             = google_compute_router.wazuh.name
+  region                             = google_compute_router.wazuh.region
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
+
+  subnetwork {
+    name                    = google_compute_subnetwork.wazuh.id
+    source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
+  }
+
+  log_config {
+    enable = true
+    filter = "ERRORS_ONLY"
+  }
+}
+
 resource "google_compute_instance" "wazuh" {
   name                = "wazuh"
   zone                = var.zone
@@ -63,8 +89,7 @@ resource "google_compute_instance" "wazuh" {
   network_interface {
     subnetwork = google_compute_subnetwork.wazuh.id
     network_ip = var.wazuh_manager_ip
-    access_config {}
-    # efemeryczny publiczny adres: ruch wychodzący (apt, pakiety Wazuha); firewall nie wpuszcza na niego nic
+    # Bez access_config = bez publicznego adresu. Do internetu maszyna wychodzi przez Cloud NAT.
   }
 
   metadata = {
@@ -73,6 +98,9 @@ resource "google_compute_instance" "wazuh" {
   }
 
   # Brak bloku service_account = maszyna bez konta serwisowego (jak --no-service-account)
+
+  # Najpierw NAT, potem maszyna: inaczej przez chwilę nie miałaby wyjścia do internetu
+  depends_on = [google_compute_router_nat.wazuh]
 
   lifecycle {
     prevent_destroy = true
