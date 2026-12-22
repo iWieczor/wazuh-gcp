@@ -33,13 +33,16 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements-dev.txt
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
-      # Ta sama kontrola co asercja w roli, ale już w PR-ze: podbicie wazuh/VERSION
-      # bez podmiany instalatora (albo odwrotnie) jest czerwone przed merge'em.
-      - name: Instalator zgodny z wazuh/VERSION
+      # Te same zmienne co w roli: sprawdza, czy release istnieje, ma dobry skrót i dobrą wersję.
+      - name: Instalator zgodny z wazuh/VERSION i INSTALLER_SHA256
         run: |
+          ansible localhost -i localhost, -c local -m ansible.builtin.get_url \
+            -a "url={{ wazuh_installer_url }} dest=$RUNNER_TEMP/wazuh-install.sh checksum=sha256:{{ wazuh_installer_sha256 }} mode=0600" \
+            -e @roles/wazuh_manager/defaults/main.yml \
+            -e "wazuh_config_dir=$PWD/../wazuh"
           v=$(tr -d '[:space:]' < ../wazuh/VERSION)
-          grep -qx "readonly wazuh_version=\"$v\"" roles/wazuh_manager/files/wazuh-install.sh \
-            || { echo "::error::files/wazuh-install.sh nie instaluje wersji $v z wazuh/VERSION"; exit 1; }
+          grep -qx "readonly wazuh_version=\"$v\"" "$RUNNER_TEMP/wazuh-install.sh" \
+            || { echo "::error::Instalator nie instaluje wersji $v"; exit 1; }
 
       - name: Składnia playbooków
         run: ansible-playbook --syntax-check playbooks/*.yml

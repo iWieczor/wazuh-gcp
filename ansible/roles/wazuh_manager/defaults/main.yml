@@ -30,6 +30,11 @@ wazuh_config_dir: "{{ playbook_dir }}/../../wazuh"
 # Pełna wersja z wazuh/VERSION (ten sam plik czyta CI), np. 4.14.11
 wazuh_version: "{{ lookup('ansible.builtin.file', wazuh_config_dir ~ '/VERSION') | trim }}"
 
+
+# Instalator: kopia w wydaniu (release) tego repo, sprawdzana skrótem SHA-256.
+wazuh_installer_url: "https://github.com/iWieczor/wazuh-gcp/releases/download/wazuh-installer-{{ wazuh_version }}/wazuh-install.sh"
+wazuh_installer_sha256: "{{ lookup('ansible.builtin.file', wazuh_config_dir ~ '/INSTALLER_SHA256') | trim }}"
+
 # Retencja alertów (indeksy wazuh-alerts-* i pliki w logs/alerts, logs/archives)
 wazuh_alerts_retention_days: 30
 

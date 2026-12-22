@@ -274,9 +274,9 @@ ansible/
       tasks/ai_reader.yml        użytkownik indexera tylko do odczytu dla agenta AI (wazuh-ai-agent)
       tasks/heartbeat.yml        heartbeat (dead man's switch): skrypt, timer systemd co 5 min
       files/wazuh-heartbeat.sh   sprawdza usługi, agenty, świeże alerty w indexerze i dysk; ping do healthchecks.io
-      files/wazuh-install.sh     instalator Wazuha w wersji z wazuh/VERSION (nie pobierany z sieci)
 wazuh/
   VERSION                        wersja Wazuha (X.Y.Z) dla serwera i CI
+  INSTALLER_SHA256               skrót SHA-256 instalatora (plik jest w GitHub Release)
   shared/inkwell/agent.conf      konfiguracja agentów z grupy inkwell
   decoders/local_decoder.xml     własne dekodery
   rules/local_rules.xml          własne reguły
@@ -288,6 +288,7 @@ scripts/
   ansible.yml                    CI: składnia playbooków i ansible-lint
   tofu.yml                       PR: plan w komentarzu; main: plan → zatwierdzenie → apply
   deploy.yml                     main: testy → zatwierdzenie → manager.yml
+  wazuh-updates.yml              co tydzień: czy jest nowa wersja Wazuha
 ```
 
 ## Wymagania
@@ -767,10 +768,11 @@ Odrzucenia przez indexer: `sudo sh -c 'grep -ic "cannot index" /var/log/filebeat
   „localhost + pochodzenie z poda” (pomiar audit.log 19.12.2026: 0 takich żądań poza atakiem),
   poziom 12 na Slacka. Zweryfikowane atakiem: pod `hostNetwork` na masterze czytający sekret przez
   `127.0.0.1:6443` nie zostawiał śladu w `alerts.json`, po regule trafia na Slacka.
-- **Instalator Wazuha w repo**. Adres packages.wazuh.com/<gałąź>/wazuh-install.sh zawsze daje najnowszy skrypt z gałęzi, 
-  a skrypt instaluje pakiety w swojej wersji (readonly wazuh_version). Skrypt jest więc w repo, a zgodność
-  z wazuh/VERSION sprawdzają CI (ansible.yml) i asercja w roli. Nie są przypięte pobierane przez skrypt w trakcie 
-  instalacji szablon i moduł Filebeata oraz narzędzia z packages.wazuh.com/<gałąź>, ale są powiązane z wersją.
+- **Instalator Wazuha w GitHub Release, skrót w repo.** Adres `packages.wazuh.com/<gałąź>/wazuh-install.sh`
+  zawsze daje najnowszy patch, więc nie da się go przypiąć (4.14.12 zastąpiła 4.14.11 dzień po dodaniu
+  pliku do repo). Kopia jest w Release `wazuh-installer-<wersja>`, a Ansible i CI sprawdzają ją skrótem
+  z `wazuh/INSTALLER_SHA256`: podmieniony plik się nie uruchomi. Nie są przypięte pobierane przez skrypt
+  szablon i moduł Filebeata.
 
 ## Powiadomienia (Slack)
 
@@ -929,5 +931,6 @@ Po stronie tego repo:
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
 - wyciszenia SAR-ów (subjectaccessreviews/tokenreviews)
-- automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie `wazuh/VERSION`
-  podbicie wersji to podmiana files/wazuh-install.sh i wazuh/VERSION w jednym PR-ze, a sama aktualizacja serwera nadal jest ręczna.
+- automatyczna aktualizacja Wazuha (kolejność: indexer, manager, dashboard). Dziś podbicie wersji to nowy
+  Release z instalatorem oraz `wazuh/VERSION` i `wazuh/INSTALLER_SHA256` w jednym PR-ze, a sama aktualizacja
+  serwera jest ręczna.
