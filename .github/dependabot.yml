@@ -27,3 +27,14 @@ updates:
     ignore:
       - dependency-name: ansible-core
         versions: [">=2.22"]
+
+  - package-ecosystem: pip
+    directory: /scripts           # requirements-lint.txt: actionlint i shellcheck
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci
+    groups:
+      lint:
+        patterns: ["*"]

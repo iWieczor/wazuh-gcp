@@ -42,7 +42,7 @@ jobs:
           # (wiemy na pewno, że nie wpływają na reguły). Każdy inny plik, także nowy,
           # którego tu nie przewidziano, uruchamia testy. Pomyłka kosztuje wtedy kilka minut,
           # a nie cicho pominięte testy. Nie zamieniaj na listę plików, które uruchamiają testy.
-          if echo "$files" | grep -qvE '^(README\.md|tofu/|\.github/workflows/tofu\.yml$)'; then
+          if grep -qvE '^(README\.md|tofu/|\.github/workflows/tofu\.yml$)' <<< "$files"; then
             echo "rules=true" >> "$GITHUB_OUTPUT"
           else
             echo "rules=false" >> "$GITHUB_OUTPUT"
@@ -116,7 +116,7 @@ jobs:
         if: steps.changes.outputs.rules == 'true'
         run: |
           sudo systemctl start wazuh-manager
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             sudo test -S /var/ossec/queue/sockets/logtest && exit 0
             sleep 2
           done

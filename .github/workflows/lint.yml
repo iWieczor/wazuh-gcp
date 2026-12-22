@@ -1,0 +1,31 @@
+name: Lint
+
+# Sprawdza same workflowy (actionlint) i skrypty powłoki (shellcheck).
+# deploy.yml i restore.yml nie uruchamiają się na PR-ach, więc bez tego błąd w nich
+# wyszedłby dopiero po merge'u, przy wdrożeniu albo odtwarzaniu serwera.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Instalacja linterów
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r scripts/requirements-lint.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      # actionlint sam uruchamia shellcheck na blokach run:
+      - name: Workflowy (actionlint)
+        run: actionlint
+
+      - name: Skrypty (shellcheck)
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck
