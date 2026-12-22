@@ -28,27 +28,17 @@
   changed_when: false
   failed_when: false
 
-# Instalator jest w repo, nie pobierany: adres packages.wazuh.com/<gałąź>/wazuh-install.sh
-# zawsze daje najnowszy skrypt z gałęzi, a skrypt instaluje pakiety w swojej wersji
-# (readonly wazuh_version). Plik w repo = wersja pod kontrolą kodu i review.
-- name: Instalator zgodny z wazuh/VERSION
-  ansible.builtin.assert:
-    that:
-      - >-
-        lookup('ansible.builtin.file', role_path ~ '/files/wazuh-install.sh')
-        is search('readonly wazuh_version="' ~ (wazuh_version | regex_escape) ~ '"')
-    fail_msg: >-
-      files/wazuh-install.sh instaluje inną wersję niż wazuh/VERSION ({{ wazuh_version }}).
-      Podmień instalator razem z wazuh/VERSION w jednym PR-ze.
-    quiet: true
-
-- name: Skrypt instalacyjny Wazuha (z repo)
-  ansible.builtin.copy:
-    src: wazuh-install.sh
+# Pobieramy kopię z wydania tego repo, a wazuh/INSTALLER_SHA256 gwarantuje treść:
+# inny plik = błąd, zanim cokolwiek się uruchomi.
+- name: Skrypt instalacyjny Wazuha (pobrany, sprawdzony skrótem)
+  ansible.builtin.get_url:
+    url: "{{ wazuh_installer_url }}"
     dest: /root/wazuh-install.sh
+    checksum: "sha256:{{ wazuh_installer_sha256 }}"
     owner: root
     group: root
     mode: "0700"
+    timeout: 30
 
 - name: Instalacja all-in-one (indexer, manager, dashboard)
   ansible.builtin.command: bash /root/wazuh-install.sh -a
