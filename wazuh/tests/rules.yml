@@ -389,6 +389,22 @@
   level: 10
   decoder: json
 
+- name: S1 attach do poda spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"attach"}}
+  rule: 100150
+  level: 10
+  decoder: json
+
+- name: attach z localhostu (automatyzacja) NIE jest alertem
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"get","user":{"username":"system:admin"},"sourceIPs":["127.0.0.1"],"objectRef":{"resource":"pods","namespace":"inkwell","name":"web-xyz","subresource":"attach"}}
+  rule: null
+  level: null
+  decoder: json
+
 - name: S2 odczyt sekretu spoza automatyzacji (atak)
   logs:
     - |-
