@@ -52,7 +52,7 @@ jobs:
           files=$(gh pr diff "$PR" --name-only)
           echo "Zmienione pliki:"
           echo "$files"
-          if echo "$files" | grep -qE '^(tofu/|\.github/workflows/tofu\.yml$)'; then
+          if grep -qE '^(tofu/|\.github/workflows/tofu\.yml$)' <<< "$files"; then
             echo "tofu=true" >> "$GITHUB_OUTPUT"
           else
             echo "tofu=false" >> "$GITHUB_OUTPUT"

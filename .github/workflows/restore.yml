@@ -136,7 +136,7 @@ jobs:
           echo "Do usunięcia (i ponownego utworzenia):"; echo "$deleted"
           unexpected=$(comm -23 <(echo "$deleted") <(echo "$allowed" | sed 's/^ *//' | sort))
           [ -z "$unexpected" ] || { echo "::error::Plan usuwa coś poza maszyną: $unexpected"; exit 1; }
-          echo "$deleted" | grep -qx 'google_compute_instance.wazuh' \
+          grep -qx 'google_compute_instance.wazuh' <<< "$deleted" \
             || { echo "::error::Plan nie odtwarza maszyny"; exit 1; }
 
       - name: Plan w podsumowaniu
