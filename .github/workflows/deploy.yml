@@ -11,7 +11,11 @@ on:
       - "ansible/**"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
-  # Wywołanie z innego workflow (restore.yml po odtworzeniu maszyny ze snapshotu)
+    inputs:
+      upgrade:
+        description: "Aktualizacja Wazuha do wersji z wazuh/VERSION (ze snapshotem)"
+        type: boolean
+        default: false  # Wywołanie z innego workflow (restore.yml po odtworzeniu maszyny ze snapshotu)
   workflow_call:
 
 permissions:
@@ -29,10 +33,83 @@ jobs:
   rules:
     uses: ./.github/workflows/rules.yml
 
-  deploy:
-    needs: [ansible, rules]
+  # Aktualizacja tylko wtedy, gdy ten push zmienia wazuh/VERSION albo ktoś zaznaczył ją ręcznie.
+  # Zwykłe wdrożenie i restore.yml: upgrade=false, więc bez snapshotu i bez zmiany wersji.
+  wersja:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      upgrade: ${{ steps.check.outputs.upgrade }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # potrzebny też commit sprzed pusha
+
+      - name: Czy to aktualizacja Wazuha
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          INPUT: ${{ inputs.upgrade }}
+        run: |
+          upgrade=false
+          if [ "$EVENT" = "push" ]; then
+            changed=$(git diff --name-only "$BEFORE" HEAD -- wazuh/VERSION)
+            [ -z "$changed" ] || upgrade=true
+          elif [ "$INPUT" = "true" ]; then
+            upgrade=true
+          fi
+          echo "upgrade=$upgrade" >> "$GITHUB_OUTPUT"
+          echo "Wazuh $(cat wazuh/VERSION), aktualizacja: **$upgrade**" >> "$GITHUB_STEP_SUMMARY"
+
+  # Konto github-deploy nie może robić snapshotów, więc robi go tofu-apply (jak w restore.yml).
+  snapshot:
+    needs: [ansible, rules, wersja]
+    if: needs.wersja.outputs.upgrade == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: infra      # zatwierdzenie #1: zgoda na aktualizację
+    permissions:
+      contents: read
+      id-token: write       # token OIDC dla WIF (pula github-apply)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Logowanie do GCP (zmiany)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-apply/providers/github
+          service_account: tofu-apply@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Snapshot przed aktualizacją
+        run: |
+          zone=$(awk -F'"' '/^zone[[:space:]]*=/ {print $2}' tofu/terraform.tfvars)
+          region=$(awk -F'"' '/^region[[:space:]]*=/ {print $2}' tofu/terraform.tfvars)
+          [ -n "$zone" ] && [ -n "$region" ] || { echo "::error::Brak zone/region w terraform.tfvars"; exit 1; }
+          name="wazuh-przed-aktualizacja-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gcloud compute snapshots create "$name" \
+            --source-disk=wazuh --source-disk-zone="$zone" \
+            --storage-location="$region" --labels=app=wazuh,purpose=safety
+          {
+            echo "### Snapshot przed aktualizacją: \`$name\`"
+            echo "Powrót do starej wersji: README, sekcja Aktualizacja Wazuha."
+            echo "Po sprawdzeniu serwera usuń snapshot ręcznie, sam nie zniknie."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [ ansible, rules, wersja, snapshot ]
+    # Snapshot pominięty = zwykłe wdrożenie. Snapshot nieudany albo odrzucony = nie wdrażamy.
+    if: >-
+      ${{ !cancelled()
+      && needs.ansible.result == 'success'
+      && needs.rules.result == 'success'
+      && needs.wersja.result == 'success'
+      && (needs.snapshot.result == 'success' || needs.snapshot.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     environment: wazuh
     permissions:
       contents: read
@@ -78,18 +155,21 @@ jobs:
           ansible-vault view inventory/group_vars/all/vault.yml > /dev/null \
             || { echo "::error::Sekret ANSIBLE_VAULT_PASSWORD nie odszyfrowuje vault.yml"; exit 1; }
 
-      # Klucz tylko na ten przebieg: OS Login sam go unieważni po 30 minutach.
+      # Klucz tylko na ten przebieg: OS Login sam go unieważni po 60 minutach.
       - name: Klucz SSH w OS Login
         run: |
           mkdir -p ~/.ssh
           ssh-keygen -t ed25519 -N "" -q -f ~/.ssh/google_compute_engine
           gcloud compute os-login ssh-keys add \
-            --key-file ~/.ssh/google_compute_engine.pub --ttl 30m > /dev/null
+            --key-file ~/.ssh/google_compute_engine.pub --ttl 60m > /dev/null
           echo "WAZUH_SSH_USER=$(gcloud compute os-login describe-profile \
             --format='value(posixAccounts[0].username)')" >> "$GITHUB_ENV"
 
       - name: Wdrożenie
-        run: ansible-playbook playbooks/manager.yml
+        env:
+          # Zgoda na aktualizację tylko po udanym snapshocie
+          UPGRADE: ${{ needs.snapshot.result == 'success' }}
+        run: ansible-playbook playbooks/manager.yml -e "wazuh_upgrade_allowed=$UPGRADE"
 
       - name: Usunięcie klucza SSH
         if: always()

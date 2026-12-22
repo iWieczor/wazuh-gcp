@@ -171,6 +171,21 @@
 - name: Szablon indeksu dla audytu API
   ansible.builtin.import_tasks: index_template.yml
 
+# Przed heartbeatem: jego timer rusza dopiero, gdy agenty są z powrotem, inaczej zgłosiłby awarię.
+- name: Zastosuj zmiany konfiguracji przed sprawdzeniem agentów
+  ansible.builtin.meta: flush_handlers
+
+- name: Agenty wróciły po aktualizacji
+  ansible.builtin.command: /var/ossec/bin/agent_control -l
+  register: wazuh_agents_after
+  changed_when: false
+  retries: 30
+  delay: 10
+  until: wazuh_agents_after.stdout_lines | select('search', ', Active$') | list | length >= wazuh_heartbeat_min_agents
+  when:
+    - wazuh_upgrade_needed
+    - wazuh_upgrade_allowed | bool
+
 - name: Heartbeat (dead man's switch)
   ansible.builtin.import_tasks: heartbeat.yml
 
@@ -195,6 +210,6 @@
       - ansible_facts.packages[item][0].version.split('-')[0] == wazuh_version
     fail_msg: >-
       {{ item }}: na serwerze {{ ansible_facts.packages[item][0].version | default('brak pakietu') }},
-      w wazuh/VERSION {{ wazuh_version }}. Zaktualizuj serwer albo popraw wazuh/VERSION.
+      w wazuh/VERSION {{ wazuh_version }}. Aktualizacja: gh workflow run deploy.yml -f upgrade=true
     quiet: true
   loop: [wazuh-indexer, wazuh-manager, wazuh-dashboard]
