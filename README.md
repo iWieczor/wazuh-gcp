@@ -943,8 +943,6 @@ Po stronie tego repo:
   na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
 - Cloud NAT zamiast efemerycznego publicznego IP maszyny (dziś firewall nie wpuszcza na nie ruchu,
   ale bez publicznego adresu maszyny nie da się w ogóle zaadresować z internetu),
-- odebranie roli `editor` domyślnemu kontu Compute Engine, z którego nic nie korzysta
-  (`google_project_default_service_accounts`),
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
 - wyciszenia SAR-ów (subjectaccessreviews/tokenreviews)

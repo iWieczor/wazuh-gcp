@@ -224,3 +224,14 @@ resource "google_compute_instance_iam_member" "ai_reader_os_login" {
     replace_triggered_by = [google_compute_instance.wazuh.id]
   }
 }
+
+# --- domyślne konto Compute Engine: bez roli editor ---
+# Google nadaje mu ją automatycznie w nowym projekcie, a nic z tego konta nie korzysta.
+# Zasób pilnuje, żeby roli NIE było: gdy ktoś ją przywróci, drift.yml to zgłosi.
+data "google_compute_default_service_account" "default" {}
+
+resource "google_project_iam_member_remove" "compute_default_editor" {
+  project = var.project_id
+  role    = "roles/editor"
+  member  = data.google_compute_default_service_account.default.member
+}
