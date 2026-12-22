@@ -1,0 +1,48 @@
+name: Bezpieczeństwo
+
+# trivy: błędy konfiguracji w tofu/ (wyjątki z powodami w .trivyignore).
+# gitleaks: sekrety w całej historii gita (fałszywe alarmy w .gitleaksignore).
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TRIVY_VERSION: "0.77.0"
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # gitleaks sprawdza całą historię
+
+      # Programy zamiast gotowych akcji: skrót SHA-256 pilnuje treści, jak przy instalatorze Wazuha.
+      - name: Instalacja skanerów
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 3 -o gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$TRIVY_SHA256  trivy.tgz" | sha256sum -c -
+          echo "$GITLEAKS_SHA256  gitleaks.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz -C bin trivy
+          tar -xzf gitleaks.tgz -C bin gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # --skip-check-update: reguły wbudowane w tę wersję, więc wynik zmienia się tylko razem z nią
+      - name: Konfiguracja GCP (trivy)
+        run: >-
+          trivy config --skip-check-update --severity MEDIUM,HIGH,CRITICAL
+          --exit-code 1 --tf-vars tofu/terraform.tfvars tofu
+
+      # --redact: log Actions w publicznym repo jest publiczny, więc sekret nie może się w nim pojawić
+      - name: Sekrety w historii (gitleaks)
+        run: gitleaks git --no-banner --redact --verbose .

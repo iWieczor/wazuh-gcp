@@ -1,0 +1,12 @@
+# Wyjątki dla `trivy config`. Każdy ma powód; z datą exp: wraca jako błąd, jeśli nie zostanie naprawiony.
+
+# Publiczny adres: tylko ruch wychodzący, firewall nic na niego nie wpuszcza. Do usunięcia razem z Cloud NAT.
+GCP-0031 exp:2027-01-31
+
+# Shielded VM (vTPM, kontrola integralności, secure boot): zmiana wymaga zatrzymania maszyny, osobny PR.
+GCP-0041 exp:2027-01-31
+GCP-0045 exp:2027-01-31
+GCP-0067 exp:2027-01-31
+
+# VPC flow logs: świadomie wyłączone, dodatkowy koszt logów, a jedyny ruch przychodzący to agenty i IAP.
+GCP-0076

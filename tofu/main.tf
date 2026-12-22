@@ -68,7 +68,8 @@ resource "google_compute_instance" "wazuh" {
   }
 
   metadata = {
-    enable-oslogin = "TRUE"
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE" # klucze SSH z metadanych projektu nie działają na tej maszynie
   }
 
   # Brak bloku service_account = maszyna bez konta serwisowego (jak --no-service-account)
