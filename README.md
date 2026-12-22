@@ -549,7 +549,7 @@ Dwa niezależne workflowy, każdy z własnym środowiskiem, kontem i pulą Workl
 - **Konto `wazuh-ai-reader`** (lokalny agent AI, sekcja „Agent AI”) nie jest używane przez CI. Właściciel
   podszywa się pod nie swoim `gcloud` (`serviceAccountTokenCreator` nadane na koncie, nie w projekcie).
   Ma tylko tunel IAP, odczyt maszyn i OS Login **bez sudo** na maszynie `wazuh`.
-- **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 30 minut.
+- **SSH:** runner tworzy klucz na jeden przebieg i rejestruje go w OS Login na 60 minut.
 - **Hasło do Vaulta** jest sekretem środowiska `wazuh`, więc widzi je tylko zatwierdzone zadanie.
 - **Publiczne repo, więc publiczne plany.** Komentarze, podsumowania przebiegów i artefakt `tfplan` (1 dzień)
     może zobaczyć każdy zalogowany użytkownik GitHuba. Tekst planu maskuje wartości `sensitive`, ale plik
@@ -559,6 +559,22 @@ Dwa niezależne workflowy, każdy z własnym środowiskiem, kontem i pulą Workl
 
 Maszyna działa bez konta serwisowego (brak bloku `service_account` w `tofu/main.tf`), bo Wazuh nie korzysta z API Google.
 Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
+
+## Aktualizacja Wazuha
+
+1. Release `wazuh-installer-<wersja>` z oficjalnym `wazuh-install.sh`.
+2. PR ze zmianą `wazuh/VERSION` i `wazuh/INSTALLER_SHA256`: CI testuje reguły na nowej wersji.
+3. Merge. `deploy.yml` wykrywa zmianę wersji i czeka na dwa zatwierdzenia: `infra` (snapshot) i `wazuh`
+   (aktualizacja: indexer, manager, panel, potem kontrola agentów i wersji).
+4. Po sprawdzeniu serwera usuń snapshot `wazuh-przed-aktualizacja-*`.
+
+Zwykłe wdrożenie nie zmienia wersji. Przerwaną aktualizację dokańcza `gh workflow run deploy.yml -f upgrade=true`.
+
+Powrót do starej wersji (alerty po snapshocie przepadają): cofnij PR z wersją, **odrzuć** wdrożenie, które
+uruchomi ten merge, a potem:
+```bash
+gh workflow run restore.yml -f snapshot=NAZWA
+```
 
 ## Odbudowa
 
