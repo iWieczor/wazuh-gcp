@@ -95,7 +95,7 @@ jobs:
             --storage-location="$region" --labels=app=wazuh,purpose=safety
           {
             echo "### Snapshot przed aktualizacją: \`$name\`"
-            echo "Powrót do starej wersji: README, sekcja Aktualizacja Wazuha."
+            echo "Powrót do starej wersji: docs/odtwarzanie.md, sekcja Aktualizacja Wazuha."
             echo "Po sprawdzeniu serwera usuń snapshot ręcznie, sam nie zniknie."
           } >> "$GITHUB_STEP_SUMMARY"
 

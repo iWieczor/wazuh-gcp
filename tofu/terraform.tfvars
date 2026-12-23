@@ -1,5 +1,5 @@
 # Wartości dla tego projektu. Przy przeniesieniu do innego projektu zmieniasz ten plik
-# (oraz zmienne w GitHubie i ansible/inventory/group_vars/all/main.yml; README: Przeniesienie).
+# (oraz zmienne w GitHubie i ansible/inventory/group_vars/all/main.yml; docs/odtwarzanie.md: Przeniesienie).
 project_id      = "wazuh-lab-516914"
 region          = "europe-central2"
 zone            = "europe-central2-a"
