@@ -23,7 +23,7 @@ variable "zone" {
 }
 
 variable "state_bucket" {
-  description = "Bucket ze stanem OpenTofu; tworzony ręcznie (README: Od pustego projektu)"
+  description = "Bucket ze stanem OpenTofu; tworzony ręcznie (docs/odtwarzanie.md: Od pustego projektu)"
   type        = string
 }
 

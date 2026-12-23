@@ -1,6 +1,6 @@
 name: Testy reguł Wazuha
 
-# PR: testy pomijane tylko przy zmianach w plikach bez wpływu na reguły (README, tofu/);
+# PR: testy pomijane tylko przy zmianach w plikach bez wpływu na reguły (README, docs/, tofu/);
 #     wtedy check "rules" (wymagany) i tak kończy się sukcesem. Każda inna zmiana uruchamia testy.
 # deploy.yml (workflow_call), ręcznie i co tydzień: zawsze pełne testy.
 # Co tydzień: sprawdza, czy przypięta wersja nadal jest dostępna w repozytorium pakietów Wazuha.
@@ -42,7 +42,7 @@ jobs:
           # (wiemy na pewno, że nie wpływają na reguły). Każdy inny plik, także nowy,
           # którego tu nie przewidziano, uruchamia testy. Pomyłka kosztuje wtedy kilka minut,
           # a nie cicho pominięte testy. Nie zamieniaj na listę plików, które uruchamiają testy.
-          if grep -qvE '^(README\.md|tofu/|\.github/workflows/tofu\.yml$)' <<< "$files"; then
+          if grep -qvE '^(README\.md|docs/|tofu/|\.github/workflows/tofu\.yml$)' <<< "$files"; then
             echo "rules=true" >> "$GITHUB_OUTPUT"
           else
             echo "rules=false" >> "$GITHUB_OUTPUT"
@@ -51,7 +51,7 @@ jobs:
       - name: Brak zmian w regułach
         if: steps.changes.outputs.rules != 'true'
         run: |
-          echo "PR zmienia tylko pliki bez wpływu na reguły (README, \`tofu/\`): testy pominięte." >> "$GITHUB_STEP_SUMMARY"
+          echo "PR zmienia tylko pliki bez wpływu na reguły (README, \`docs/\`, \`tofu/\`): testy pominięte." >> "$GITHUB_STEP_SUMMARY"
 
       # Jedno źródło wersji dla CI i serwera (Ansible czyta ten sam plik)
       - name: Wersja Wazuha z wazuh/VERSION

@@ -77,7 +77,7 @@ resource "google_compute_instance" "wazuh" {
   boot_disk {
     auto_delete = true
     initialize_params {
-      # Odtworzenie ze snapshotu (sekcja „Odbudowa” w README):
+      # Odtworzenie ze snapshotu (docs/odtwarzanie.md: Odbudowa maszyny):
       #   tofu apply -replace=google_compute_instance.wazuh -var wazuh_boot_snapshot=global/snapshots/NAZWA
       image    = var.wazuh_boot_snapshot == null ? "ubuntu-os-cloud/ubuntu-2404-lts-amd64" : null
       snapshot = var.wazuh_boot_snapshot
