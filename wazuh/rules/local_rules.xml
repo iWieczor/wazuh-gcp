@@ -33,6 +33,18 @@
         </mitre>
     </rule>
 
+    <!-- Plik z tych katalogów k3s wdraża sam, z localhostu, więc reguły audytu -->
+    <!-- (100150-100160) go nie widzą. Nowy plik (554) to właśnie atak: nie     -->
+    <!-- obniżać mu poziomu, mimo serii alertów przy odbudowie klastra.         -->
+    <rule id="100104" level="12">
+        <if_sid>550,553,554</if_sid>
+        <field name="file">^/var/lib/rancher/k3s/server/manifests/|^/var/lib/rancher/k3s/agent/pod-manifests/</field>
+        <description>Inkwell: zmieniono, dodano lub usunięto manifest wdrażany przez k3s: $(file)</description>
+        <mitre>
+            <id>T1610</id>
+        </mitre>
+    </rule>
+
 </group>
 
         <!-- Logi Django (JSON) z kontenerów inkwell, dekoder: inkwell-cri.     -->
@@ -297,6 +309,26 @@
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
     <description>k3s: uprzywilejowany kontener w $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) spoza automatyzacji ($(verb), IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1611</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
+<!-- Dostęp do węzła bez privileged: hostPath montuje dysk węzła, hostPID/IPC/  -->
+<!-- Network współdzielą jego przestrzenie nazw. Atak 24.12.2026: pod z         -->
+<!-- hostPath zapisał manifest w server/manifests, a k3s sam go wdrożył.        -->
+<!-- Pomiar audit.log (41 h, z odbudową klastra): 0 takich żądań poza atakiem.  -->
+<rule id="100160" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="verb">^create$|^update$|^patch$</field>
+    <field name="objectRef.resource">^pods$|^deployments$|^daemonsets$|^statefulsets$|^replicasets$|^jobs$|^cronjobs$</field>
+    <match type="pcre2">"hostPath"\s*:\s*\{|"host(?:PID|IPC|Network)"\s*:\s*true\b</match>
+    <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
+    <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
+    <description>k3s: pod z dostępem do węzła (hostPath/hostPID/hostIPC/hostNetwork) w $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) ($(verb), IP: $(sourceIPs))</description>
     <mitre>
         <id>T1611</id>
     </mitre>

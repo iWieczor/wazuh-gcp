@@ -31,6 +31,7 @@ NOT_TESTABLE = {
     "100101": "FIM: zdarzenia syscheck, nie linie logu",
     "100102": "FIM: zdarzenia syscheck, nie linie logu",
     "100103": "FIM: zdarzenia syscheck, nie linie logu",
+    "100104": "FIM: zdarzenia syscheck, nie linie logu",
 }
 
 
