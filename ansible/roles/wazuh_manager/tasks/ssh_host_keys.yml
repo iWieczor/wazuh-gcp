@@ -1,0 +1,23 @@
+# --- stałe klucze SSH serwera po odtworzeniu ze snapshotu ---
+# Maszyna ze snapshotu ma nowe instance-id, więc cloud-init i agent Google wygenerowałyby
+# klucze od nowa, a klienci ze StrictHostKeyChecking (wazuh-ai-agent) odrzuciliby połączenie.
+# Obecnych kluczy te ustawienia nie zmieniają.
+- name: Klucze SSH serwera zostają po odtworzeniu (cloud-init)
+  ansible.builtin.copy:
+    content: |
+      ssh_deletekeys: false
+    dest: /etc/cloud/cloud.cfg.d/99-keep-ssh-host-keys.cfg
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Klucze SSH serwera zostają po odtworzeniu (agent Google)
+  ansible.builtin.blockinfile:
+    path: /etc/default/instance_configs.cfg
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+    block: |
+      [InstanceSetup]
+      set_host_keys = false

@@ -28,6 +28,9 @@
   changed_when: false
   failed_when: false
 
+- name: Stałe klucze SSH serwera
+  ansible.builtin.import_tasks: ssh_host_keys.yml
+
 # Pobieramy kopię z wydania tego repo, a wazuh/INSTALLER_SHA256 gwarantuje treść:
 # inny plik = błąd, zanim cokolwiek się uruchomi.
 - name: Skrypt instalacyjny Wazuha (pobrany, sprawdzony skrótem)
