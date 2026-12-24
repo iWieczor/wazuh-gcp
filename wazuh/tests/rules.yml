@@ -489,6 +489,48 @@
   level: 12
   decoder: json
 
+# --- dostęp do węzła bez privileged: hostPath, hostPID, hostIPC, hostNetwork ---
+
+- name: pod z hostPath bez privileged (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"default","name":"wazuh-test-hostpath"},"requestObject":{"spec":{"containers":[{"name":"t"}],"volumes":[{"name":"h","hostPath":{"path":"/","type":""}}]}},"responseStatus":{"code":201}}
+  rule: 100160
+  level: 12
+  decoder: json
+
+- name: pod z hostPID bez privileged (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"default","name":"wazuh-test-hostpid"},"requestObject":{"spec":{"hostPID":true,"containers":[{"name":"t"}]}},"responseStatus":{"code":201}}
+  rule: 100160
+  level: 12
+  decoder: json
+
+- name: Deployment z hostPath w szablonie poda (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"default","name":"wazuh-test-hostpath","apiGroup":"apps"},"requestObject":{"kind":"Deployment","spec":{"template":{"spec":{"containers":[{"name":"t"}],"volumes":[{"name":"h","hostPath":{"path":"/","type":""}}]}}}},"responseStatus":{"code":201}}
+  rule: 100160
+  level: 12
+  decoder: json
+
+- name: pod z hostPath z localhostu (automatyzacja) NIE jest alertem
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["127.0.0.1"],"objectRef":{"resource":"pods","namespace":"default","name":"wazuh-test-hostpath"},"requestObject":{"spec":{"containers":[{"name":"t"}],"volumes":[{"name":"h","hostPath":{"path":"/","type":""}}]}},"responseStatus":{"code":201}}
+  rule: null
+  level: null
+  decoder: json
+
+- name: pod z hostNetwork ustawionym na false NIE jest alertem
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"pods","namespace":"default","name":"wazuh-test-zwykly"},"requestObject":{"spec":{"hostNetwork":false,"containers":[{"name":"t"}]}},"responseStatus":{"code":201}}
+  rule: null
+  level: null
+  decoder: json
+
 # --- testy negatywne: rule i level = null, czyli żadna reguła nie pasuje ---
 
 - name: exec z localhostu (automatyzacja) NIE jest alertem
