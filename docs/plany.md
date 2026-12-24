@@ -17,4 +17,8 @@ Pomysły do zrobienia. Zrobiony punkt usuń w tym samym PR-ze.
   na masterze (tam wchodzi ruch z internetu), z czasem wygaśnięcia blokady i z wyjątkiem dla adresów administratora,
 - lokalnie podszywanie się pod konto serwisowe zamiast tokenu konta Owner,
 - Cloud Audit Logs z projektu Inkwell przez Pub/Sub,
+- `hostPath` ukryty w `PersistentVolume`: pod odwołuje się wtedy tylko do PVC, więc 100160 go nie widzi.
+    Wymaga poziomu `Request` dla `persistentvolumes` w polityce audytu (Inkwell) i osobnej reguły,
+- `agent/pod-manifests` po odbudowie klastra: agent startuje przed k3s, a realtime pomija katalog, którego
+  nie było przy starcie agenta. Sprawdzić i w razie potrzeby tworzyć katalog wcześniej, jak `server/manifests`,
 - wyciszenia SAR-ów (`subjectaccessreviews`, `tokenreviews`).

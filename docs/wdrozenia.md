@@ -150,7 +150,7 @@ i `.gitleaksignore`, każdy z powodem; część wyjątków `trivy` ma datę waż
 w najostrzejszym profilu `production`. Wyjątki od reguł są pojedyncze i z uzasadnieniem: w `.ansible-lint.yml`
 (dla całego repo) albo jako `# noqa` przy jednym zadaniu.
 
-Checki `rules`, `ansible` i `plan` (z `tofu.yml`) są wymagane: czerwone CI blokuje merge do `main`.
+Checki `rules`, `ansible`, `plan` (z `tofu.yml`), `lint` i `security` są wymagane: czerwone CI blokuje merge do `main`.
 
 `tofu.yml` startuje przy każdym PR-ze. Gdy PR nie zmienia `tofu/` ani `tofu.yml`, kroki planu są pomijane,
 a zadanie kończy się sukcesem. Workflow z filtrem `paths` nie zgłosiłby checka wcale i zablokowałby taki PR na stałe.

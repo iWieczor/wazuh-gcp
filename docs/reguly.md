@@ -20,7 +20,8 @@ rozsyłana przez managera automatycznie:
 
 - **integralność plików (FIM)** w czasie rzeczywistym: `/etc/rancher/k3s/` (konfiguracja klastra) i `/usr/local/bin/` (binarki k3s).
   Dla katalogu k3s `report_changes="no"`: Wazuh zgłasza zmianę, ale nie wysyła treści pliku, bo `k3s.yaml` zawiera tokeny i klucze;
-- **logi usług k3s** z journald (`k3s.service` na masterze, `k3s-agent.service` na workerach);
+  Do tego katalogi, z których k3s i kubelet same uruchamiają manifesty: `server/manifests` (master)
+  i `agent/pod-manifests` (każdy węzeł) w `/var/lib/rancher/k3s/`.- **logi usług k3s** z journald (`k3s.service` na masterze, `k3s-agent.service` na workerach);
 - **logi kontenerów** z namespace'u `inkwell` (`/var/log/containers/*_inkwell_*.log`):
   - JSON z Django (python-json-logger): własny dekoder `inkwell-cri` i reguły 100110–100118,
     w tym logowania do aplikacji z prawdziwym IP klienta (logger `blog.auth`),
@@ -58,6 +59,7 @@ składni Wazuha (OS_Regex, bez nawrotów) trudny do opisania.
 | 100101 | 10 | nowy plik w `/etc/rancher/k3s/` | |
 | 100102 | 10 | usunięty plik z `/etc/rancher/k3s/` | |
 | 100103 | 12 | zmiana, dodanie lub usunięcie binarki lub skryptu k3s w `/usr/local/bin/` | T1554 |
+| 100104 | 12 | zmiana, dodanie lub usunięcie manifestu w `server/manifests` lub `agent/pod-manifests` | T1610 |
 
 Wbudowane alerty FIM mają niskie poziomy (5–7). Zmiana konfiguracji klastra jest ważniejsza niż zmiana
 zwykłego pliku, więc reguły podnoszą jej poziom.
@@ -152,6 +154,7 @@ Dekoder wbudowany `json`, grupa `k8s_audit`, zakres ID 100150–100169.
 | 100157 | 10 | zmiana RBAC z 100153/100156 przez Helma (`kube-system:helm-*`): ślad w panelu, bez Slacka | |
 | 100158 | 12 | 10 zmian 100157 w 5 min, czyli Helm przebudowuje uprawnienia (oczekiwane przy odbudowie); powtórki wyciszone na 10 min | |
 | 100159 | 12 | pod łączy się z API przez loopback hosta (`hostNetwork` na węźle sterującym), omija wyciszenie automatyzacji | T1610 |
+| 100160 | 12 | pod lub workload z dostępem do węzła (`hostPath`, `hostPID`, `hostIPC`, `hostNetwork`), także bez `privileged`, spoza automatyzacji | T1611 |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
 i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji**: kontrolery k3s działają w procesie k3s
@@ -236,7 +239,7 @@ przy których trzeba je uruchomić: nowy, nieprzewidziany plik uruchomi testy, z
 ```
 
 Skrypt sprawdza też **pokrycie**: każda reguła z `local_rules.xml` i każdy dekoder-rodzic musi mieć test,
-inaczej CI jest czerwone (np. „reguła 100140 nie ma testu”). Wyjątki (reguły FIM 100100–100103, bo zdarzenia
+inaczej CI jest czerwone (np. „reguła 100140 nie ma testu”). Wyjątki (reguły FIM 100100–100104, bo zdarzenia
 syscheck to nie linie logu) są w słowniku `NOT_TESTABLE` w skrypcie, razem z powodem.
 
 Uruchomienie na serwerze (logtest niczego nie zapisuje, więc to bezpieczne):
