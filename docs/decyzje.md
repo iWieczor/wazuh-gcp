@@ -86,6 +86,23 @@ procesie k3s, nie w podzie. Reguła 100159 łapie kombinację „localhost + poc
 masterze czytający sekret przez `127.0.0.1:6443` nie zostawiał śladu w `alerts.json`, po regule trafia na
 Slacka.
 
+### Dostęp do węzła bez `privileged`: dwa czujniki (100160, 100104)
+
+100152 szuka tylko `privileged: true`, a pod z `hostPath: /` daje roota na węźle bez tego pola. Atak
+24.12.2026: pod utworzony z laptopa zapisał manifest w `/var/lib/rancher/k3s/server/manifests`, a k3s sam go
+wdrożył jako `system:k3s-supervisor` z `127.0.0.1`, czyli źródła, które wyciszamy. Wynik: 0 alertów.
+
+- **100160 (audyt)** widzi poda. Bez wyjątków: w 41 h audit.log, razem z postawieniem klastra, nie było ani
+  jednego takiego żądania poza atakiem. Kandydat na wyjątek w przyszłości: `local-path-provisioner`.
+- **100104 (FIM)** widzi plik, także gdy zapisze go root na masterze bez żadnego poda.
+
+Ten sam atak po wdrożeniu: 100160 po ok. 1 s, 100104 po ok. 3 s, usunięcie pliku też zgłoszone, 3 wiadomości na
+Slacku. To wykrywanie, nie blokada: atak nadal się udaje.
+
+FIM pomija `mtime` i `inode`, bo k3s przy starcie zapisuje swoje manifesty od nowa. Test 24.12.2026: restart
+k3s zapisał 14 z 16 plików, 0 alertów. Odbudowa klastra może dać serię 100104 (do 16 plików). Poziomu dla
+nowych plików (554) nie obniżamy, bo dokładnie tak wygląda atak.
+
 ### Wyjątek dla Helma (100155) jest wąski, ale nie zerowy
 
 Wycisza tylko `list` sekretów z selektorem `name=<wydanie>,owner=helm`, zakotwiczony na całym `requestURI`, w
