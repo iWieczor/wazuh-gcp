@@ -305,7 +305,7 @@
     <field name="stage">^ResponseComplete$</field>
     <field name="verb">^create$|^update$|^patch$</field>
     <field name="objectRef.resource">^pods$|^deployments$|^daemonsets$|^statefulsets$|^replicasets$|^jobs$|^cronjobs$</field>
-    <match type="pcre2">"privileged"\s*:\s*true\b</match>
+    <match type="pcre2">"privileged"\s*:\s*true\b|"path"\s*:\s*"[^"]*/privileged"</match>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
     <description>k3s: uprzywilejowany kontener w $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) spoza automatyzacji ($(verb), IP: $(sourceIPs))</description>
@@ -325,7 +325,7 @@
     <field name="stage">^ResponseComplete$</field>
     <field name="verb">^create$|^update$|^patch$</field>
     <field name="objectRef.resource">^pods$|^deployments$|^daemonsets$|^statefulsets$|^replicasets$|^jobs$|^cronjobs$</field>
-    <match type="pcre2">"hostPath"\s*:\s*\{|"host(?:PID|IPC|Network)"\s*:\s*true\b</match>
+    <match type="pcre2">"hostPath"\s*:\s*\{|"host(?:PID|IPC|Network)"\s*:\s*true\b|"path"\s*:\s*"[^"]*/host(?:PID|IPC|Network|Path(?:/[^"]*)?)"</match>
     <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
     <field name="user.username" negate="yes" type="pcre2">^system:node:</field>
     <description>k3s: pod z dostępem do węzła (hostPath/hostPID/hostIPC/hostNetwork) w $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) ($(verb), IP: $(sourceIPs))</description>
