@@ -649,6 +649,30 @@
   level: 10
   decoder: json
 
+- name: kanarek czyta swój sekret -> 100161
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/wazuh-canary/secrets/canary","verb":"get","user":{"username":"system:serviceaccount:wazuh-canary:canary"},"sourceIPs":["10.42.1.20"],"objectRef":{"resource":"secrets","namespace":"wazuh-canary","name":"canary","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100161
+  level: 3
+  decoder: json
+
+- name: konto kanarka czyta INNY sekret (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/inkwell/secrets/postgres","verb":"get","user":{"username":"system:serviceaccount:wazuh-canary:canary"},"sourceIPs":["10.42.1.20"],"objectRef":{"resource":"secrets","namespace":"inkwell","name":"postgres","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: inne konto czyta sekret kanarka (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/wazuh-canary/secrets/canary","verb":"get","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","namespace":"wazuh-canary","name":"canary","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
 - name: Traefik obserwuje sekrety TLS -> wyjątek 100154
   logs:
     - |-
