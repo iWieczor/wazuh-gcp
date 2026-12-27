@@ -110,6 +110,12 @@ pinują `stage=ResponseComplete`.
 Człowieka widać więc tylko na etapie Deploymentu/Joba. Dlatego polityka audytu musi mieć poziom `Request` dla
 `apps` i `batch`, a reguła 100152 sprawdza surowy log (`<match>`), a nie pola `requestObject.*`.
 
+### JSON Patch zapisuje pole inaczej niż zwykły patch
+
+`kubectl patch --type=json` daje `"path":"/spec/…/hostPID","value":true`, a nie `"hostPID":true`. Reguły na
+surowej linii muszą sprawdzać oba zapisy. 100152 i 100160 patrzą tylko na `path`, więc zgłoszą też usunięcie
+pola albo ustawienie `false`: to świadomy wybór, bo kolejność `path` i `value` ustala klient.
+
 ## Agent i indexer
 
 ### Czujnik musi startować przed tym, co obserwuje
