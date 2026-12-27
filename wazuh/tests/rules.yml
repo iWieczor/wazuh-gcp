@@ -531,6 +531,40 @@
   level: null
   decoder: json
 
+# --- JSON Patch: nazwa pola jest w "path", a wartość osobno w "value" ---
+
+- name: JSON Patch dodający privileged (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"inkwell","name":"web","apiGroup":"apps"},"requestObject":[{"op":"add","path":"/spec/template/spec/containers/0/securityContext/privileged","value":true}],"responseStatus":{"code":200}}
+  rule: 100152
+  level: 12
+  decoder: json
+
+- name: JSON Patch dodający hostPID (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"inkwell","name":"web","apiGroup":"apps"},"requestObject":[{"op":"add","path":"/spec/template/spec/hostPID","value":true}],"responseStatus":{"code":200}}
+  rule: 100160
+  level: 12
+  decoder: json
+
+- name: JSON Patch podmieniający wolumin na hostPath (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"inkwell","name":"web","apiGroup":"apps"},"requestObject":[{"op":"add","path":"/spec/template/spec/volumes/0/hostPath","value":{"path":"/"}}],"responseStatus":{"code":200}}
+  rule: 100160
+  level: 12
+  decoder: json
+
+- name: JSON Patch zmieniający liczbę replik NIE jest alertem
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","verb":"patch","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"deployments","namespace":"inkwell","name":"web","apiGroup":"apps"},"requestObject":[{"op":"replace","path":"/spec/replicas","value":3}],"responseStatus":{"code":200}}
+  rule: null
+  level: null
+  decoder: json
+
 # --- testy negatywne: rule i level = null, czyli żadna reguła nie pasuje ---
 
 - name: exec z localhostu (automatyzacja) NIE jest alertem
