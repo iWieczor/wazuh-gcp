@@ -390,6 +390,18 @@
     <description>k3s: Helm odczytuje własne wydania (owner=helm), wyjątek od 100151</description>
 </rule>
 
+<!-- Kanarek: CronJob w klastrze co 10 min czyta sztuczny sekret. Brak tej       -->
+<!-- reguły w indexerze = audyt API nie dociera do Wazuha. Poziom 3, nie 0:     -->
+<!-- alert musi trafić do indexera (log_alert_level 3). Tylko to jedno konto    -->
+<!-- i ten jeden sekret; każdy inny odczyt zostaje przy 100151.                 -->
+<rule id="100161" level="3">
+    <if_sid>100151</if_sid>
+    <field name="user.username" type="pcre2">^system:serviceaccount:wazuh-canary:canary$</field>
+    <field name="verb">^get$</field>
+    <field name="requestURI" type="pcre2">^/api/v1/namespaces/wazuh-canary/secrets/canary$</field>
+    <description>k3s: kanarek detekcji, audyt API dociera do Wazuha</description>
+</rule>
+
 <!-- Helm (Joby helm-install-*) przy każdej odbudowie patchuje ok. 37 obiektów -->
 <!-- RBAC w 2 minuty (pomiar 18.12.2026). Dziecko obniża poziom z 12 do 10:     -->
 <!-- ślad w panelu, bez Slacka. Seria trafia na Slacka raz, przez 100158.       -->

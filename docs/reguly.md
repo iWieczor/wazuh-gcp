@@ -155,6 +155,7 @@ Dekoder wbudowany `json`, grupa `k8s_audit`, zakres ID 100150–100169.
 | 100158 | 12 | 10 zmian 100157 w 5 min, czyli Helm przebudowuje uprawnienia (oczekiwane przy odbudowie); powtórki wyciszone na 10 min | |
 | 100159 | 12 | pod łączy się z API przez loopback hosta (`hostNetwork` na węźle sterującym), omija wyciszenie automatyzacji | T1610 |
 | 100160 | 12 | pod lub workload z dostępem do węzła (`hostPath`, `hostPID`, `hostIPC`, `hostNetwork`), także bez `privileged`, spoza automatyzacji | T1611 |
+| 100161 | 3 | kanarek detekcji: konto `wazuh-canary:canary` czyta sztuczny sekret, dowód że audyt API dociera do Wazuha | |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
 i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji**: kontrolery k3s działają w procesie k3s
