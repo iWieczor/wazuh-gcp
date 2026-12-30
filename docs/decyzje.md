@@ -50,6 +50,12 @@ Projekt nie ma sieci `default` (usunięta: jej reguły otwierały SSH i RDP na c
 Brak bloku `service_account` w `tofu/main.tf`, bo Wazuh nie korzysta z API Google.
 Dzięki temu root na maszynie nie daje żadnego dostępu do projektu GCP.
 
+### Shielded VM z Secure Boot
+
+Od 30.12.2026 maszyna startuje tylko z podpisanym bootloaderem i jądrem. vTPM i kontrola integralności były włączone
+domyślnie, teraz pilnuje ich kod. Skutek: niepodpisane moduły jądra (np. DKMS) się nie załadują. Wyniki kontroli
+integralności są w Cloud Logging, bez alertu.
+
 ### Domyślne konto Compute bez roli `editor`
 
 Google nadaje ją automatycznie w nowym projekcie, a nic z tego konta nie korzysta. Kod pilnuje, żeby jej nie było

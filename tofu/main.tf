@@ -99,6 +99,16 @@ resource "google_compute_instance" "wazuh" {
 
   # Brak bloku service_account = maszyna bez konta serwisowego (jak --no-service-account)
 
+  # Shielded VM: podpisy i pomiar startu systemu (docs/decyzje.md)
+  shielded_instance_config {
+    enable_secure_boot          = true
+    enable_vtpm                 = true
+    enable_integrity_monitoring = true
+  }
+
+  # TYMCZASOWO: zgoda na zatrzymanie maszyny, tylko na czas włączenia Secure Boot
+  allow_stopping_for_update = true
+
   # Najpierw NAT, potem maszyna: inaczej przez chwilę nie miałaby wyjścia do internetu
   depends_on = [google_compute_router_nat.wazuh]
 
