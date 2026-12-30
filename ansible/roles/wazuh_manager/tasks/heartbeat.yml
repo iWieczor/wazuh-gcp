@@ -20,6 +20,7 @@
           HEARTBEAT_URL="{{ wazuh_heartbeat_url }}"
           MIN_AGENTS={{ wazuh_heartbeat_min_agents }}
           MAX_SILENCE_MIN={{ wazuh_heartbeat_max_silence_min }}
+          CANARY_MAX_SILENCE_MIN={{ wazuh_heartbeat_canary_max_silence_min }}
           DISK_MAX_PCT={{ wazuh_heartbeat_disk_max_pct }}
         dest: /etc/wazuh-heartbeat.env
         owner: root

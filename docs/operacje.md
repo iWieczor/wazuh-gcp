@@ -78,6 +78,7 @@ maszyny) sprawdza:
 | usługi `wazuh-manager`, `wazuh-indexer`, `wazuh-dashboard` | muszą działać |
 | aktywne agenty (`agent_control -l`, bez managera) | `wazuh_heartbeat_min_agents`: 3 |
 | nowe alerty w `wazuh-alerts-*` | `wazuh_heartbeat_max_silence_min`: 30 min bez alertu = problem |
+| kanarek detekcji (reguła 100161) | `wazuh_heartbeat_canary_max_silence_min`: 40 min bez kanarka = audyt API nie dociera albo nie działa CronJob `wazuh-canary/canary` |
 | zajętość dysku `/` | `wazuh_heartbeat_disk_max_pct`: 85% (indexer przy 95% przestaje przyjmować alerty) |
 
 Próg ciszy dobrany pomiarem (20.12.2026): w każdym 30-minutowym okienku z ostatniej doby było od 10
