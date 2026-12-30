@@ -85,4 +85,5 @@ wazuh_k8s_audit_template:
 wazuh_heartbeat_url: ""
 wazuh_heartbeat_min_agents: 3          # aktywne agenty (bez managera)
 wazuh_heartbeat_max_silence_min: 30    # tyle minut bez nowego alertu w indexerze = problem
+wazuh_heartbeat_canary_max_silence_min: 40   # kanarek (100161) jest co 10 min, więc 40 = kilka pominiętych z rzędu
 wazuh_heartbeat_disk_max_pct: 85       # indexer przy 95% przechodzi w tryb tylko do odczytu
