@@ -134,6 +134,13 @@ odbudowuje go tylko strażnik po awarii, więc seria jest rzadka i sama mówi �
 odbudowy stały się częste, rozdzielić 100103 na podmianę (550, 553: Slack) i instalację (554: panel). Analiza
 ataków: każdy sposób podmiany istniejącej binarki (nadpisanie, `mv`, `rm` + `cp`) daje 550 albo 553.
 
+### Kanarek detekcji: cisza w audycie API to awaria (100161)
+
+Heartbeat liczył alerty ze wszystkich źródeł, więc nie zauważyłby, że ucichł sam `audit.log`. Od 30.12.2026
+CronJob w klastrze (Inkwell, `k8s/canary/`) co 10 min czyta sztuczny sekret, a heartbeat alarmuje po 40 min 
+bez 100161. Sprawdza to całą drogę: API, `audit.log`, agent, reguły, indexer. Nie sprawdza Slacka ani pozostałych
+reguł. Odczyt innego sekretu tym kontem albo tego sekretu innym kontem nadal daje 100151.
+
 ### Monitoring nie blokuje odbudowy (fail-open)
 
 Agent instaluje się przed k3s, więc niedziałający manager mógłby zatrzymać odbudowę aplikacji przez strażnika.
