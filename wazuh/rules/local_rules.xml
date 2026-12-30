@@ -366,6 +366,23 @@
     <group>attack,</group>
 </rule>
 
+<!-- HelmChart/HelmChartConfig: k3s instaluje chart kontem helm-*, które ma      -->
+<!-- cluster-admin, a jego zmiany RBAC są tylko w panelu (100157). Człowieka    -->
+<!-- widać więc jedynie tutaj. Własne charty k3s wdraża z localhostu.           -->
+<rule id="100162" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="apiVersion">^audit\.k8s\.io</field>
+    <field name="stage">^ResponseComplete$</field>
+    <field name="verb">^create$|^update$|^patch$</field>
+    <field name="objectRef.resource">^helmcharts$|^helmchartconfigs$</field>
+    <field name="sourceIPs" negate="yes" type="pcre2">(?:^|[\['",\s])(?:127\.0\.0\.1|::1)['"]?\]?$</field>
+    <description>k3s: $(verb) $(objectRef.resource) $(objectRef.namespace)/$(objectRef.name) spoza automatyzacji, instalacja z prawami cluster-admin (user: $(user.username), IP: $(sourceIPs))</description>
+    <mitre>
+        <id>T1610</id>
+    </mitre>
+    <group>attack,</group>
+</rule>
+
 <!-- Wyjątki od 100151 jako reguły-dzieci z poziomem 0: dziecko pasuje dopiero  -->
 <!-- po rodzicu i zastępuje jego alert ciszą. W logteście widać, KTÓRY wyjątek  -->
 <!-- wyciszył zdarzenie. Konta i zapytania z pomiaru audit.log (18.12.2026).    -->

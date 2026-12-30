@@ -127,6 +127,12 @@ zmiana RBAC skradzionym tokenem `helm-*` jest widoczna tylko w panelu. Konto i t
 raczej przyczółek niż eskalacja. Zmiany RBAC przez każdą inną tożsamość spoza localhostu idą na Slacka od razu
 (100153, 100156).
 
+### `HelmChart` zgłaszamy przy utworzeniu, nie po skutkach (100162)
+
+Kto utworzy `HelmChart`, instaluje cokolwiek kontem `helm-*` z cluster-admin, a pojedyncze zmiany RBAC tego konta są
+tylko w panelu (100157). Jedyny moment, w którym widać człowieka, to utworzenie obiektu. Treści chartu audyt nie
+zapisuje (poziom `Metadata`), więc reguła mówi kto i co, a nie co było w środku.
+
 ### `delete` na obiektach RBAC jest bez alertu
 
 Usunięcie bindingu lub roli odbiera uprawnienia, a nie je nadaje. Decyzja jest zapisana testem negatywnym w

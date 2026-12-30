@@ -781,6 +781,30 @@
   level: 12
   decoder: json
 
+- name: utworzenie HelmChart spoza automatyzacji (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","level":"Metadata","stage":"ResponseComplete","verb":"create","user":{"username":"system:admin"},"sourceIPs":["91.150.215.249"],"objectRef":{"resource":"helmcharts","namespace":"kube-system","name":"wazuh-test","apiGroup":"helm.cattle.io","apiVersion":"v1"},"responseStatus":{"code":201}}
+  rule: 100162
+  level: 12
+  decoder: json
+
+- name: przejęty pod zmienia HelmChartConfig Traefika (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","level":"Metadata","stage":"ResponseComplete","verb":"patch","user":{"username":"system:serviceaccount:inkwell:default"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"helmchartconfigs","namespace":"kube-system","name":"traefik","apiGroup":"helm.cattle.io","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100162
+  level: 12
+  decoder: json
+
+- name: HelmChart z localhostu (k3s wdraża własne charty) NIE jest alertem
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","level":"Metadata","stage":"ResponseComplete","verb":"update","user":{"username":"system:admin"},"sourceIPs":["127.0.0.1"],"objectRef":{"resource":"helmcharts","namespace":"kube-system","name":"traefik","apiGroup":"helm.cattle.io","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: null
+  level: null
+  decoder: json
+
 - name: usunięcie ClusterRoleBindingu NIE jest eskalacją (świadomie bez alertu)
   logs:
     - |-
