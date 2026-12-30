@@ -106,9 +106,6 @@ resource "google_compute_instance" "wazuh" {
     enable_integrity_monitoring = true
   }
 
-  # TYMCZASOWO: zgoda na zatrzymanie maszyny, tylko na czas włączenia Secure Boot
-  allow_stopping_for_update = true
-
   # Najpierw NAT, potem maszyna: inaczej przez chwilę nie miałaby wyjścia do internetu
   depends_on = [google_compute_router_nat.wazuh]
 
