@@ -31,8 +31,8 @@ Hasło z `/root/wazuh-install-files.tar` jest po pierwszym deployu nieaktualne.
 
 Alerty od poziomu 12 (`wazuh_slack_alert_level`) trafiają na kanał `#wazuh-alerty` przez wbudowaną
 integrację Wazuha (`wazuh-integratord`, skrypt `/var/ossec/integrations/slack`) i Incoming Webhook Slacka.
-Z własnych reguł to dziś 100103, 100104, 100118, 100121, 100130, 100140, 100152, 100153, 100156, 100158, 100159 i 100160
-([tabele reguł](reguly.md#własne-reguły)). Każdy alert to osobna wiadomość (integracja nie ma limitu
+Z własnych reguł to dziś 100103, 100104, 100118, 100121, 100130, 100140, 100152, 100153, 100156, 100158, 100159, 100160
+i 100162([tabele reguł](reguly.md#własne-reguły)). Każdy alert to osobna wiadomość (integracja nie ma limitu
 jak `email_maxperhour`), dlatego próg jest wysoki: niższy zamieniłby kanał w szum.
 
 - Adres webhooka jest w Vaulcie (`vault_wazuh_slack_webhook_url`). Kto go zna, może pisać na kanał,

@@ -156,6 +156,7 @@ Dekoder wbudowany `json`, grupa `k8s_audit`, zakres ID 100150–100169.
 | 100159 | 12 | pod łączy się z API przez loopback hosta (`hostNetwork` na węźle sterującym), omija wyciszenie automatyzacji | T1610 |
 | 100160 | 12 | pod lub workload z dostępem do węzła (`hostPath`, `hostPID`, `hostIPC`, `hostNetwork`), także bez `privileged`, spoza automatyzacji | T1611 |
 | 100161 | 3 | kanarek detekcji: konto `wazuh-canary:canary` czyta sztuczny sekret, dowód że audyt API dociera do Wazuha | |
+| 100162 | 12 | utworzenie lub zmiana `HelmChart` lub `HelmChartConfig` spoza automatyzacji: k3s instaluje chart z prawami cluster-admin | T1610 |
 
 Sygnałem jest **czynność**, a nie samo źródło: firewall i tak wpuszcza na API tylko adresy z `admin_cidrs`
 i ruch wewnętrzny. `sourceIPs` służy do **wyciszenia automatyzacji**: kontrolery k3s działają w procesie k3s
