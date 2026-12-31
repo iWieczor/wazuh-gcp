@@ -705,6 +705,46 @@
   level: 0
   decoder: json
 
+- name: Helm czyta własne wydanie monitoring -> wyjątek 100155
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/monitoring/secrets?labelSelector=name%3Dmonitoring%2Cowner%3Dhelm","verb":"list","user":{"username":"system:serviceaccount:kube-system:helm-monitoring"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","namespace":"monitoring","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100155
+  level: 0
+  decoder: json
+
+- name: Prometheus Operator obserwuje sekrety -> wyjątek 100163
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/secrets?allowWatchBookmarks=true\u0026fieldSelector=type%21%3Dkubernetes.io%2Fdockercfg%2Ctype%21%3Dhelm.sh%2Frelease.v1\u0026resourceVersion=48211\u0026timeout=7m12s\u0026timeoutSeconds=432\u0026watch=true","verb":"watch","user":{"username":"system:serviceaccount:monitoring:monitoring-kube-prometheus-operator"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100163
+  level: 0
+  decoder: json
+
+- name: Prometheus Operator czyta własny sekret -> wyjątek 100164
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/monitoring/secrets/prometheus-monitoring-kube-prometheus-prometheus-web-config","verb":"get","user":{"username":"system:serviceaccount:monitoring:monitoring-kube-prometheus-operator"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","namespace":"monitoring","name":"prometheus-monitoring-kube-prometheus-prometheus-web-config","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100164
+  level: 0
+  decoder: json
+
+- name: token operatora listuje sekrety w klastrze (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/secrets","verb":"list","user":{"username":"system:serviceaccount:monitoring:monitoring-kube-prometheus-operator"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
+- name: token operatora czyta hasło Grafany (atak)
+  logs:
+    - |-
+      {"apiVersion":"audit.k8s.io/v1","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/monitoring/secrets/monitoring-grafana","verb":"get","user":{"username":"system:serviceaccount:monitoring:monitoring-kube-prometheus-operator"},"sourceIPs":["10.42.1.15"],"objectRef":{"resource":"secrets","namespace":"monitoring","name":"monitoring-grafana","apiVersion":"v1"},"responseStatus":{"code":200}}
+  rule: 100151
+  level: 10
+  decoder: json
+
 # --- RBAC: cztery drogi eskalacji, Helm bez zalewania Slacka ---
 
 - name: droga 2 - patch istniejącego ClusterRoleBindingu (dopisanie się do cluster-admin)
